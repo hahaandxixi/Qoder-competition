@@ -7,6 +7,7 @@ export interface TouchTarget {
   setTouchShoot: (pressed: boolean) => void;
   requestJump: () => void;
   requestDash: () => void;
+  requestWeaponToggle: () => void;
 }
 
 export interface TouchControlsOptions {
@@ -34,6 +35,8 @@ export class TouchControls {
   private readonly target: TouchTarget;
   private readonly root: Phaser.GameObjects.Container;
   private readonly buttons: TouchButton[] = [];
+  private readonly weaponButton: TouchButton;
+  private weaponButtonVisible = false;
   private enabled = true;
   private readonly onShutdown: () => void;
 
@@ -59,6 +62,8 @@ export class TouchControls {
     });
     this.makeTapButton(1160, GAME_HEIGHT - 72, 108, 92, '跳', () => this.target.requestJump());
     this.makeTapButton(1164, GAME_HEIGHT - 174, 96, 74, '冲', () => this.target.requestDash());
+    this.weaponButton = this.makeTapButton(934, GAME_HEIGHT - 168, 86, 64, '换', () => this.target.requestWeaponToggle(), '武器');
+    this.weaponButton.root.setVisible(false);
     if (options.onInteract) {
       this.makeTapButton(908, GAME_HEIGHT - 76, 92, 88, 'E', () => options.onInteract?.(), '交互');
     }
@@ -212,6 +217,14 @@ export class TouchControls {
       }
     };
     return { root, zone, press, release };
+  }
+
+  setWeaponButtonVisible(visible: boolean): void {
+    if (this.weaponButtonVisible === visible) {
+      return;
+    }
+    this.weaponButtonVisible = visible;
+    this.weaponButton.root.setVisible(visible);
   }
 
   setEnabled(enabled: boolean): void {

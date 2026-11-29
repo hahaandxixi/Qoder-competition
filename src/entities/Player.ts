@@ -1,16 +1,19 @@
 import Phaser from 'phaser';
-import { PLAYER } from '../config/balance';
+import { MELEE, PLAYER } from '../config/balance';
 import { COLORS, TEX } from '../config/theme';
 import { audio } from '../systems/AudioSystem';
+import type { WeaponMode } from '../types/game';
 import type { TouchTarget } from '../ui/TouchControls';
 
 export interface PlayerCallbacks {
   fireShot: (x: number, y: number, facing: 1 | -1) => void;
+  meleeHit: (x: number, y: number, facing: 1 | -1, damage: number) => void;
   dashTrail: (x: number, y: number) => void;
   jumped: (doubleJump: boolean) => void;
   damaged: (amount: number, hp: number) => void;
   died: () => void;
   shieldBroke: () => void;
+  weaponChanged: (mode: WeaponMode) => void;
 }
 
 interface PlayerKeys {
@@ -22,6 +25,7 @@ interface PlayerKeys {
   shoot: Phaser.Input.Keyboard.Key | null;
   dash: Phaser.Input.Keyboard.Key | null;
   shift: Phaser.Input.Keyboard.Key | null;
+  weapon: Phaser.Input.Keyboard.Key | null;
 }
 
 export class Player extends Phaser.Physics.Arcade.Sprite implements TouchTarget {
@@ -41,6 +45,9 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements TouchTarget 
   private jumpsUsed = 0;
   private jumpCutFromKeyboard = false;
   private nextShotAt = 0;
+  private nextMeleeAt = 0;
+  private weapon: WeaponMode = 'ranged';
+  private meleeOwned = false;
   private nextDashAt = 0;
   private dashEndsAt = 0;
   private dashRequested = false;
@@ -104,6 +111,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements TouchTarget 
       shoot: keyboard ? keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.J) : null,
       dash: keyboard ? keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.K) : null,
       shift: keyboard ? keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SHIFT) : null,
+      weapon: keyboard ? keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.Q) : null,
     };
   }
 
@@ -131,7 +139,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements TouchTarget 
       this.updateDash(time);
     } else {
       this.updateMovement(delta, grounded);
-      this.updateShooting(time);
+      this.updateAttack(time);
     }
 
     this.updateFeel(time, grounded);
@@ -155,6 +163,10 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements TouchTarget 
       (shiftKey !== null && Phaser.Input.Keyboard.JustDown(shiftKey));
     if (dashDown) {
       this.requestDash();
+    }
+    const weaponKey = this.keys.weapon;
+    if (weaponKey !== null && Phaser.Input.Keyboard.JustDown(weaponKey)) {
+      this.toggleWeapon();
     }
   }
 
@@ -254,18 +266,34 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements TouchTarget 
     }
   }
 
-  private updateShooting(time: number): void {
+  private updateAttack(time: number): void {
     if (!this.controlEnabled) {
       return;
     }
-    const shootHeld = this.keys.shoot?.isDown === true || this.touchShoot;
-    if (!shootHeld || time < this.nextShotAt) {
+    const attackHeld = this.keys.shoot?.isDown === true || this.touchShoot;
+    if (!attackHeld) {
+      return;
+    }
+    if (this.weapon === 'melee') {
+      if (time >= this.nextMeleeAt) {
+        this.performMelee(time);
+      }
+      return;
+    }
+    if (time < this.nextShotAt) {
       return;
     }
     this.nextShotAt = time + PLAYER.shootCooldownMs / this.getAttackMultiplier();
     audio.play('shoot');
     this.callbacks.fireShot(this.x + this.facing * 27, this.y - 12, this.facing);
     this.spawnMuzzle();
+  }
+
+  private performMelee(time: number): void {
+    this.nextMeleeAt = time + MELEE.cooldownMs / this.getAttackMultiplier();
+    audio.play('knock');
+    this.callbacks.meleeHit(this.x + this.facing * 52, this.y - 6, this.facing, MELEE.damage);
+    this.spawnBeerSmash();
   }
 
   private updateFeel(time: number, grounded: boolean): void {
@@ -329,6 +357,43 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements TouchTarget 
 
   setTouchShoot(pressed: boolean): void {
     this.touchShoot = pressed;
+  }
+
+  requestWeaponToggle(): void {
+    if (!this.controlEnabled || this.dead) {
+      return;
+    }
+    this.toggleWeapon();
+  }
+
+  private toggleWeapon(): void {
+    if (!this.meleeOwned) {
+      return;
+    }
+    this.weapon = this.weapon === 'melee' ? 'ranged' : 'melee';
+    audio.play('select');
+    this.callbacks.weaponChanged(this.weapon);
+  }
+
+  unlockMelee(autoSwitch = true): void {
+    this.meleeOwned = true;
+    if (autoSwitch) {
+      this.weapon = 'melee';
+      this.callbacks.weaponChanged(this.weapon);
+    }
+  }
+
+  applyProgression(meleeOwned: boolean, weapon: WeaponMode): void {
+    this.meleeOwned = meleeOwned;
+    this.weapon = meleeOwned && weapon === 'melee' ? 'melee' : 'ranged';
+  }
+
+  hasMelee(): boolean {
+    return this.meleeOwned;
+  }
+
+  getWeaponMode(): WeaponMode {
+    return this.weapon;
   }
 
   setControlEnabled(enabled: boolean): void {
@@ -472,6 +537,67 @@ export class Player extends Phaser.Physics.Arcade.Sprite implements TouchTarget 
       scale: 1.5,
       duration: 90,
       onComplete: () => image.destroy(),
+    });
+  }
+
+  /** 扎啤近战：举起整扎啤酒，像砖头一样横着拍下去。 */
+  private spawnBeerSmash(): void {
+    const dir = this.facing;
+    const root = this.scene.add.container(this.x - dir * 4, this.y - 34);
+    root.setDepth(36);
+    const mug = this.scene.add.graphics();
+    const w = 26;
+    const h = 30;
+    mug.lineStyle(4, 0xd9c28a, 1);
+    mug.strokeRoundedRect(-w / 2 - 9, -8, 11, 16, 5);
+    mug.fillStyle(0xf2b23e, 1);
+    mug.fillRect(-w / 2, -h / 2, w, h);
+    mug.fillStyle(0xffe6a3, 0.7);
+    mug.fillRect(-w / 2 + 3, -h / 2 + 4, 4, h - 8);
+    mug.fillStyle(0xfff6dc, 1);
+    mug.fillRect(-w / 2 - 2, -h / 2 - 7, w + 4, 8);
+    mug.fillCircle(-7, -h / 2 - 8, 4);
+    mug.fillCircle(0, -h / 2 - 10, 5);
+    mug.fillCircle(8, -h / 2 - 7, 4);
+    mug.fillStyle(0xfff2c6, 0.9);
+    mug.fillCircle(-4, 2, 2);
+    mug.fillCircle(5, 7, 1.6);
+    mug.fillCircle(1, 11, 1.4);
+    mug.lineStyle(2, 0x2b2118, 0.9);
+    mug.strokeRect(-w / 2, -h / 2, w, h);
+    root.add(mug);
+    root.setAngle(dir * -78);
+    root.setScale(0.85, 1);
+    this.scene.tweens.add({
+      targets: root,
+      x: this.x + dir * 58,
+      y: this.y - 8,
+      angle: dir * 10,
+      scaleX: 1.04,
+      scaleY: 0.94,
+      duration: 110,
+      ease: 'Cubic.easeIn',
+      onComplete: () => {
+        for (let i = 0; i < 4; i += 1) {
+          const drop = this.scene.add.circle(root.x + dir * 12, root.y, Phaser.Math.Between(2, 4), 0xfff6dc, 0.95);
+          drop.setDepth(35);
+          this.scene.tweens.add({
+            targets: drop,
+            x: drop.x + Phaser.Math.Between(-6, 32) * dir + Phaser.Math.Between(-10, 10),
+            y: drop.y + Phaser.Math.Between(-26, 8),
+            alpha: 0,
+            duration: Phaser.Math.Between(180, 280),
+            ease: 'Quad.easeOut',
+            onComplete: () => drop.destroy(),
+          });
+        }
+        this.scene.tweens.add({
+          targets: root,
+          alpha: 0,
+          duration: 130,
+          onComplete: () => root.destroy(true),
+        });
+      },
     });
   }
 }

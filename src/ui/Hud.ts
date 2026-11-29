@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH, UI } from '../config/balance';
 import { COLORS, CSS, FONTS } from '../config/theme';
 import { STRINGS } from '../data';
-import type { CardDef } from '../types/game';
+import type { CardDef, WeaponMode } from '../types/game';
 import type { ActiveEffect } from '../systems/CardSystem';
 import { audio } from '../systems/AudioSystem';
 import { SaveSystem } from '../systems/SaveSystem';
@@ -24,6 +24,8 @@ export class Hud {
   private memeValue!: Phaser.GameObjects.Text;
   private memeTitle!: Phaser.GameObjects.Text;
   private streakText!: Phaser.GameObjects.Text;
+  private weaponText!: Phaser.GameObjects.Text;
+  private lastWeaponLabel = '';
   private memePanelY = 24;
   private readonly cardsLayer: Phaser.GameObjects.Container;
   private readonly cardsTitle: Phaser.GameObjects.Text;
@@ -152,7 +154,12 @@ export class Hud {
       fontStyle: 'bold',
     });
     this.hpBar = this.scene.add.graphics();
-    this.root.add([label, this.hpValue, this.hpBar]);
+    this.weaponText = this.scene.add.text(30, 101, '', {
+      fontFamily: FONTS.mono,
+      fontSize: '11px',
+      color: CSS.paperDim,
+    });
+    this.root.add([label, this.hpValue, this.hpBar, this.weaponText]);
     this.updatePlayer(100, 100);
   }
 
@@ -257,6 +264,18 @@ export class Hud {
     drawSegmentBar(this.hpBar, 150, 52, 198, 14, ratio, ratio <= 0.3 ? COLORS.rust : COLORS.warning, 18);
     this.hpBar.fillStyle(COLORS.coal, 0.9);
     this.hpBar.fillRect(150 + 198 * ratio - 1, 48, 2, 22);
+  }
+
+  updateWeapon(mode: WeaponMode, meleeOwned: boolean): void {
+    const label = meleeOwned
+      ? `${STRINGS.hud.weapon}：${mode === 'melee' ? STRINGS.hud.weaponMelee : STRINGS.hud.weaponRanged} · ${STRINGS.hud.weaponSwitch}`
+      : `${STRINGS.hud.weapon}：${STRINGS.hud.weaponRanged}`;
+    if (label === this.lastWeaponLabel) {
+      return;
+    }
+    this.lastWeaponLabel = label;
+    this.weaponText.setText(label);
+    this.weaponText.setColor(meleeOwned && mode === 'melee' ? CSS.warning : CSS.paperDim);
   }
 
   updateMeme(value: number, burstActive: boolean, streak: number): void {

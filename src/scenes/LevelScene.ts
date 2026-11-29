@@ -6,6 +6,7 @@ import {
   GAME_HEIGHT,
   GAME_WIDTH,
   HAZARD,
+  MELEE,
   MEME,
   PLAYER,
   QUIZ,
@@ -80,6 +81,7 @@ const STAMP_DEMO_X = 2110;
 const STAMP_LIVE_X = 3575;
 const STAMP_BAIT_X = 3660;
 const STAMP_GUARD_X = 4230;
+const NOTICE_X = 635;
 
 export class LevelScene extends Phaser.Scene {
   private run!: RunState;
@@ -120,7 +122,10 @@ export class LevelScene extends Phaser.Scene {
   private gate2Far = false;
   private gateAnimating = false;
   private nearDoor = false;
+  private nearNotice = false;
   private nearExit = false;
+  private noticeUsed = false;
+  private noticeFooter: Phaser.GameObjects.Text | null = null;
   private respawning = false;
   private finished = false;
   private transitioning = false;
@@ -184,6 +189,8 @@ export class LevelScene extends Phaser.Scene {
 
     this.run = getRunState(this);
     this.run.act = 1;
+    this.noticeUsed = this.run.mjBoardUsed === true;
+    this.noticeFooter = null;
     if (this.run.hp <= 0) {
       this.run.hp = PLAYER.maxHp;
     }
@@ -209,7 +216,9 @@ export class LevelScene extends Phaser.Scene {
 
     this.buildBackground();
     this.buildGeometry();
+    this.buildNoticeBoard();
     this.player = new Player(this, this.spawnPoint.x, this.spawnPoint.y, this.run.hp, this.makePlayerCallbacks());
+    this.player.applyProgression(this.run.meleeOwned === true, this.run.weapon);
     this.meme = new MemeMeter(this.run);
     this.initGroups();
     this.spawnEnemies();
@@ -218,6 +227,7 @@ export class LevelScene extends Phaser.Scene {
     this.buildGateBlocks();
     this.setupHud();
     this.setupTouch();
+    this.touch?.setWeaponButtonVisible(this.player.hasMelee());
     this.setupCamera();
     this.eKey = this.input.keyboard?.addKey(Phaser.Input.Keyboard.KeyCodes.E) ?? null;
 
@@ -252,6 +262,7 @@ export class LevelScene extends Phaser.Scene {
       }
 
       this.hud.updatePlayer(this.player.getHp(), this.player.getMaxHp());
+      this.hud.updateWeapon(this.player.getWeaponMode(), this.player.hasMelee());
       audio.setTension(this.player.getHp() <= this.player.getMaxHp() * PLAYER.lowHpRatio);
       this.hud.updateMeme(this.meme.getValue(), this.meme.isBurstActive(), this.meme.getStreak());
       this.cards.update(delta);
@@ -266,6 +277,7 @@ export class LevelScene extends Phaser.Scene {
   private makePlayerCallbacks(): PlayerCallbacks {
     return {
       fireShot: (x, y, facing) => this.firePlayerShot(x, y, facing),
+      meleeHit: (x, y, facing, damage) => this.performMeleeHit(x, y, facing, damage),
       dashTrail: (x, y) => this.spawnDashDust(x, y),
       jumped: (doubleJump) => this.spawnJumpDust(doubleJump),
       damaged: (amount, hp) => {
@@ -280,7 +292,59 @@ export class LevelScene extends Phaser.Scene {
         pixelBurst(this, this.player.x, this.player.y, COLORS.neon, 10, 1.2);
         this.cameras.main.flash(90, 75, 227, 200, false);
       },
+      weaponChanged: (mode) => {
+        this.run.weapon = mode;
+        this.hud.updateWeapon(mode, this.player.hasMelee());
+        this.touch?.setWeaponButtonVisible(this.player.hasMelee());
+      },
     };
+  }
+
+  private performMeleeHit(x: number, y: number, facing: 1 | -1, damage: number): void {
+    if (this.finished || this.stampDemoActive) {
+      return;
+    }
+    const total = Math.round(damage * this.meme.getDamageMultiplier());
+    let hit = false;
+    this.enemies.forEach((enemy) => {
+      if (!enemy.active || !enemy.isAlive()) {
+        return;
+      }
+      const dx = enemy.x - x;
+      const inFront = facing > 0 ? dx >= -30 : dx <= 30;
+      if (!inFront || Math.abs(dx) > MELEE.reach + 20 || Math.abs(enemy.y - y) > MELEE.reach) {
+        return;
+      }
+      enemy.takeHit(total, this.player.x);
+      hit = true;
+      pixelBurst(this, enemy.x, enemy.y - 8, COLORS.warning, 6, 0.8);
+    });
+    [...this.enemyBullets.getChildren()].forEach((child) => {
+      const bullet = child as Phaser.Physics.Arcade.Image;
+      if (!bullet.active) {
+        return;
+      }
+      if (Math.abs(bullet.x - x) <= MELEE.clearRadius && Math.abs(bullet.y - y) <= MELEE.clearRadius) {
+        pixelBurst(this, bullet.x, bullet.y, COLORS.paperDim, 3, 0.6);
+        bullet.destroy();
+        hit = true;
+      }
+    });
+    if (hit) {
+      this.cameras.main.shake(70, COMBAT.cameraShakeLight);
+    }
+  }
+
+  private unlockMeleeForPlayer(): boolean {
+    if (this.run.meleeOwned) {
+      return false;
+    }
+    this.run.meleeOwned = true;
+    this.player.unlockMelee();
+    this.run.weapon = this.player.getWeaponMode();
+    this.hud.updateWeapon(this.player.getWeaponMode(), true);
+    this.touch?.setWeaponButtonVisible(true);
+    return true;
   }
 
   private buildBackground(): void {
@@ -329,6 +393,61 @@ export class LevelScene extends Phaser.Scene {
     this.drawExit();
     this.drawTutorialSigns();
     this.drawCheckpointSign();
+  }
+
+  private buildNoticeBoard(): void {
+    const root = this.add.container(NOTICE_X, 636);
+    root.setDepth(12);
+    const g = this.add.graphics();
+    g.fillStyle(COLORS.coal, 0.35);
+    g.fillRect(-88, -16, 176, 16);
+    g.fillStyle(0x4a3a29, 1);
+    g.fillRect(-64, -46, 9, 46);
+    g.fillRect(55, -46, 9, 46);
+    g.fillStyle(COLORS.coal, 0.9);
+    g.fillRect(-82, -158, 164, 126);
+    g.fillStyle(COLORS.paperDark, 1);
+    g.fillRect(-78, -154, 156, 118);
+    g.fillStyle(COLORS.rust, 0.92);
+    g.fillRect(-78, -154, 156, 24);
+    g.lineStyle(2, COLORS.coal, 0.8);
+    g.strokeRect(-78, -154, 156, 118);
+    g.fillStyle(COLORS.coal, 0.14);
+    for (let i = 0; i < 3; i += 1) {
+      g.fillRect(-62, -112 + i * 24, 124, 2);
+    }
+    const title = this.add.text(0, -142, STRINGS.level.noticeTitle, {
+      fontFamily: FONTS.mono,
+      fontSize: '12px',
+      color: CSS.paper,
+      fontStyle: 'bold',
+    });
+    title.setOrigin(0.5);
+    const lines = [STRINGS.level.noticeLine1, STRINGS.level.noticeLine2, STRINGS.level.noticeLine3].map(
+      (text, index) => {
+        const line = this.add.text(-62, -124 + index * 24, text, {
+          fontFamily: FONTS.body,
+          fontSize: '11px',
+          color: CSS.coal,
+        });
+        line.setAlpha(0.8);
+        return line;
+      },
+    );
+    const footer = this.add.text(0, -50, this.noticeUsed ? '已签收' : '按 E 答题', {
+      fontFamily: this.noticeUsed ? FONTS.display : FONTS.mono,
+      fontSize: this.noticeUsed ? '15px' : '10px',
+      color: this.noticeUsed ? CSS.rust : CSS.coal,
+      fontStyle: 'bold',
+    });
+    footer.setOrigin(0.5);
+    if (this.noticeUsed) {
+      footer.setAngle(-0.06);
+    }
+    this.noticeFooter = footer;
+    const tape = makeTape(this, 0, -160, 92, 16, COLORS.warning);
+    tape.setRotation(-0.04);
+    root.add([g, title, ...lines, footer, tape]);
   }
 
   private drawGround(x: number, width: number, index: number): void {
@@ -1124,6 +1243,7 @@ export class LevelScene extends Phaser.Scene {
       },
       screenClear: () => this.doScreenClear(),
       summonAlly: (durationMs) => this.summonAlly(durationMs),
+      unlockMelee: () => this.unlockMeleeForPlayer(),
       toast: (text, tone) => this.hud.toast(text, tone),
     };
   }
@@ -1188,6 +1308,7 @@ export class LevelScene extends Phaser.Scene {
   private updateInteractions(): void {
     const player = this.player;
     this.nearDoor = !this.gate1Passed && Math.abs(player.x - DOOR_X) < 155;
+    this.nearNotice = !this.noticeUsed && Math.abs(player.x - NOTICE_X) < 140;
     this.nearExit = Math.abs(player.x - EXIT_X) < 195;
 
     if (this.quizOpen || this.rewardOpen || this.gateAnimating) {
@@ -1196,6 +1317,9 @@ export class LevelScene extends Phaser.Scene {
     }
     if (this.nearDoor) {
       const prompt = STRINGS.level.gate1Prompt;
+      this.hud.setHint(this.touch ? prompt.replace('按 E', '点「交互」') : prompt);
+    } else if (this.nearNotice) {
+      const prompt = STRINGS.level.noticePrompt;
       this.hud.setHint(this.touch ? prompt.replace('按 E', '点「交互」') : prompt);
     } else if (this.nearExit) {
       let prompt: string;
@@ -1222,6 +1346,8 @@ export class LevelScene extends Phaser.Scene {
     }
     if (this.nearDoor && !this.gate1Passed) {
       this.startGate1Sequence();
+    } else if (this.nearNotice) {
+      this.openNoticeQuiz();
     } else if (this.nearExit) {
       if (!this.gate1Passed) {
         this.hud.toast(STRINGS.level.gate1Locked, 'rust');
@@ -1659,6 +1785,92 @@ export class LevelScene extends Phaser.Scene {
       onUpdate: () => this.drawGate2Paper(),
       onComplete,
     });
+  }
+
+  private openNoticeQuiz(): void {
+    if (
+      this.noticeUsed ||
+      this.quizOpen ||
+      this.rewardOpen ||
+      this.finished ||
+      this.transitioning ||
+      this.gateAnimating
+    ) {
+      return;
+    }
+    this.quizOpen = true;
+    this.player.setControlEnabled(false);
+    this.player.setVelocity(0, 0);
+    this.touch?.setEnabled(false);
+    this.hud.setHint(null);
+    this.enemies.forEach((enemy) => enemy.setVelocityX(0));
+    [...this.enemyBullets.getChildren()].forEach((child) => {
+      const bullet = child as Phaser.Physics.Arcade.Image;
+      bullet.destroy();
+    });
+    audio.play('paper');
+
+    const prepared = this.quizSystem.prepareMjDoor();
+    let solved = false;
+    let failReason: 'wrong' | 'timeout' | null = null;
+
+    this.quizOverlay = new QuizOverlay(this, {
+      mode: 'door',
+      prepared,
+      windowMs: QUIZ.doorWindowMs,
+      onResolve: (result) => {
+        if (result.correct) {
+          solved = true;
+          this.noticeUsed = true;
+          this.run.mjBoardUsed = true;
+          this.markNoticeUsed();
+          this.run.stats.correct += 1;
+          this.quizSystem.markDoorUsed(prepared.question.id);
+          const memeResult = this.meme.addCorrect(MEME.doorCorrect);
+          if (memeResult.burstStarted) {
+            audio.play('burst');
+            this.hud.toast(STRINGS.toasts.burst, 'neon');
+          }
+        } else {
+          if (result.timedOut) {
+            this.run.stats.timeouts += 1;
+            failReason = 'timeout';
+          } else {
+            this.run.stats.wrong += 1;
+            failReason = 'wrong';
+          }
+          this.meme.registerWrong();
+          this.hud.toast(STRINGS.quiz.memoryLost, 'rust');
+        }
+      },
+      onClose: () => {
+        this.quizOverlay = null;
+        this.quizOpen = false;
+        if (solved) {
+          this.hud.toast(STRINGS.level.noticeCorrect, 'neon');
+          this.showCardReward();
+          return;
+        }
+        this.player.setControlEnabled(true);
+        this.touch?.setEnabled(true);
+        this.hud.toast(
+          failReason === 'timeout' ? STRINGS.door.timeout : STRINGS.door.wrong,
+          'rust',
+        );
+      },
+    });
+  }
+
+  private markNoticeUsed(): void {
+    const footer = this.noticeFooter;
+    if (!footer) {
+      return;
+    }
+    footer.setText('已签收');
+    footer.setFontFamily(FONTS.display);
+    footer.setFontSize(15);
+    footer.setColor(CSS.rust);
+    footer.setAngle(-0.06);
   }
 
   private openGateQuiz(gate: 1 | 2): void {

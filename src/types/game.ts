@@ -30,7 +30,10 @@ export type CardEffectId =
   | 'shield'
   | 'move_attack'
   | 'summon_ally'
-  | 'screen_clear';
+  | 'screen_clear'
+  | 'unlock_melee';
+
+export type WeaponMode = 'ranged' | 'melee';
 
 export interface CardDef {
   id: string;
@@ -50,7 +53,11 @@ export type BossAttackId =
   | 'red_carpet_dash'
   | 'viewfinder_net'
   | 'gear_toss'
-  | 'canopy_leak';
+  | 'canopy_leak'
+  | 'run_formation'
+  | 'shoe_missile'
+  | 'exercise_wave'
+  | 'detention_laser';
 
 /** Boss 认梗弹反的专属舞台演出：答题前先演一段看得懂的招式。 */
 export type BossSpecialId =
@@ -58,7 +65,10 @@ export type BossSpecialId =
   | 'auto_signing'
   | 'road_sign_drag'
   | 'link_hook'
-  | 'canopy_rain';
+  | 'canopy_rain'
+  | 'whistle_rollcall'
+  | 'eye_check'
+  | 'detention_zone';
 
 export interface BossPhase {
   phase: number;
@@ -101,8 +111,8 @@ export interface RunState {
   meme: number;
   streak: number;
   cards: string[];
-  /** 当前幕。第一幕与第二幕的门状态、出生点和重试路由互相独立。 */
-  act: 1 | 2;
+  /** 当前幕。每一幕的门状态、出生点和重试路由互相独立。 */
+  act: 1 | 2 | 3;
   /** 收发室代签门与顶层倒带取件门各自独立，检查点/重试后仍生效。 */
   door1Passed: boolean;
   door2Passed: boolean;
@@ -110,6 +120,17 @@ export interface RunState {
   act2Door1Passed: boolean;
   act2Door2Passed: boolean;
   act2BridgeCheckpoint?: boolean;
+  /** MJ 校园的花名册门与广播室门。 */
+  act3Door1Passed: boolean;
+  act3Door2Passed: boolean;
+  /** 教学楼厕所安全屋，整局只回复一次。 */
+  act3ToiletUsed: boolean;
+  /** 近战扎啤是否已通过梗卡解锁，整局保留。 */
+  meleeOwned: boolean;
+  /** MJ 校园热搜公告栏是否已经答对，整局只领一次。 */
+  mjBoardUsed: boolean;
+  /** 当前使用的武器，仅 effects 解锁后生效。 */
+  weapon: WeaponMode;
   startedAt: number;
   stats: RunStats;
 }
@@ -118,13 +139,14 @@ export interface BestRecord {
   cleared: boolean;
   act1Cleared: boolean;
   act2Cleared: boolean;
+  act3Cleared: boolean;
   bestTimeMs: number;
   bestCorrect: number;
   runs: number;
 }
 
 export interface ResultPayload {
-  act: 1 | 2;
+  act: 1 | 2 | 3;
   victory: boolean;
   temporary?: boolean;
   timeMs: number;

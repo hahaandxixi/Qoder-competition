@@ -8,6 +8,8 @@ import { LevelScene } from './scenes/LevelScene';
 import { BossScene } from './scenes/BossScene';
 import { IslandScene } from './scenes/IslandScene';
 import { WastelandBossScene } from './scenes/WastelandBossScene';
+import { SchoolScene } from './scenes/SchoolScene';
+import { SchoolBossScene } from './scenes/SchoolBossScene';
 import { ResultScene } from './scenes/ResultScene';
 import { CreditsScene } from './scenes/CreditsScene';
 import { AuditionScene } from './scenes/AuditionScene';
@@ -44,6 +46,8 @@ scene: [
     BossScene,
     IslandScene,
     WastelandBossScene,
+    SchoolScene,
+    SchoolBossScene,
     ResultScene,
     CreditsScene,
     AuditionScene,

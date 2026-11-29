@@ -1,4 +1,4 @@
-import { getDoorQuestions, getQuestion, shuffle } from '../data';
+import { getDoorQuestions, getMjDoorQuestions, getQuestion, shuffle } from '../data';
 import type { Question, QuizResult } from '../types/game';
 
 export interface PreparedQuiz {
@@ -20,6 +20,17 @@ export class QuizSystem {
     const chosen = pool[Math.floor(Math.random() * pool.length)] ?? all[0];
     if (!chosen) {
       throw new Error('Door question pool is empty');
+    }
+    return this.rebuild(chosen);
+  }
+
+  prepareMjDoor(): PreparedQuiz {
+    const all = getMjDoorQuestions();
+    const fresh = all.filter((q) => !this.usedDoorIds.has(q.id));
+    const pool = fresh.length > 0 ? fresh : all;
+    const chosen = pool[Math.floor(Math.random() * pool.length)] ?? all[0];
+    if (!chosen) {
+      throw new Error('MJ door question pool is empty');
     }
     return this.rebuild(chosen);
   }

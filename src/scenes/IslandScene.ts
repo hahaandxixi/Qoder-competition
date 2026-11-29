@@ -234,6 +234,7 @@ export class IslandScene extends Phaser.Scene {
     this.buildExitSet();
 
     this.player = new Player(this, this.spawnPoint.x, this.spawnPoint.y, this.run.hp, this.makePlayerCallbacks());
+    this.player.applyProgression(this.run.meleeOwned === true, this.run.weapon);
     this.meme = new MemeMeter(this.run);
     this.initGroups();
     this.spawnCrabs();
@@ -241,6 +242,7 @@ export class IslandScene extends Phaser.Scene {
     this.setupCollisions();
     this.setupHud();
     this.setupTouch();
+    this.touch?.setWeaponButtonVisible(this.player.hasMelee());
     this.setupCamera();
     this.eKey = this.input.keyboard?.addKey(Phaser.Input.Keyboard.KeyCodes.E) ?? null;
 
@@ -287,6 +289,7 @@ export class IslandScene extends Phaser.Scene {
     }
 
     this.hud.updatePlayer(this.player.getHp(), this.player.getMaxHp());
+    this.hud.updateWeapon(this.player.getWeaponMode(), this.player.hasMelee());
     this.hud.updateMeme(this.meme.getValue(), this.meme.isBurstActive(), this.meme.getStreak());
     this.cards.update(delta);
     this.hud.updateActiveEffects(this.cards.getActiveEffects());
@@ -299,6 +302,7 @@ export class IslandScene extends Phaser.Scene {
   private makePlayerCallbacks(): PlayerCallbacks {
     return {
       fireShot: (x, y, facing) => this.firePlayerShot(x, y, facing),
+      meleeHit: () => undefined,
       dashTrail: (x, y) => this.spawnDashDust(x, y),
       jumped: (doubleJump) => {
         pixelBurst(this, this.player.x, this.player.y + 30, doubleJump ? COLORS.neon : COLORS.paperDim, doubleJump ? 7 : 4, 0.6);
@@ -315,7 +319,24 @@ export class IslandScene extends Phaser.Scene {
         pixelBurst(this, this.player.x, this.player.y, COLORS.neon, 10, 1.2);
         this.cameras.main.flash(90, 75, 227, 200, false);
       },
+      weaponChanged: (mode) => {
+        this.run.weapon = mode;
+        this.hud.updateWeapon(mode, this.player.hasMelee());
+        this.touch?.setWeaponButtonVisible(this.player.hasMelee());
+      },
     };
+  }
+
+  private unlockMeleeForPlayer(): boolean {
+    if (this.run.meleeOwned) {
+      return false;
+    }
+    this.run.meleeOwned = true;
+    this.player.unlockMelee();
+    this.run.weapon = this.player.getWeaponMode();
+    this.hud.updateWeapon(this.player.getWeaponMode(), true);
+    this.touch?.setWeaponButtonVisible(true);
+    return true;
   }
 
   private buildBackground(): void {
@@ -1741,6 +1762,7 @@ export class IslandScene extends Phaser.Scene {
       },
       screenClear: () => this.doScreenClear(),
       summonAlly: (durationMs) => this.summonAlly(durationMs),
+      unlockMelee: () => this.unlockMeleeForPlayer(),
       toast: (text, tone) => this.hud.toast(text, tone),
     };
   }

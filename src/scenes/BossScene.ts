@@ -5,6 +5,7 @@ import {
   COMBAT,
   GAME_HEIGHT,
   GAME_WIDTH,
+  MELEE,
   MEME,
   PLAYER,
   QUIZ,
@@ -21,6 +22,7 @@ import {
   halfReceipt,
   makeTape,
   pixelBurst,
+  spawnDizzyStars,
   speechBubble,
   stamp,
 } from '../art/uiKit';
@@ -40,6 +42,11 @@ import { voice } from '../systems/VoiceSystem';
 const BOSS_HOVER_X = 930;
 const BOSS_HOVER_Y = 500;
 const DASH_Y = 520;
+/** 待机机动的活动范围：停留在讲台右半构图区，远离地面的阿浣。 */
+const BOSS_MOVE_BOUNDS = { minX: 792, maxX: 1086, minY: 398, maxY: 532 } as const;
+const BOSS_MOVE_PLAYER_GAP = 130;
+
+type BossMoveKind = 'strafe' | 'swoop' | 'rise' | 'orbit' | 'feint' | 'reposition';
 
 /** 萝卜舞台：构图目标——阿浣在左、萝卜居中、Boss 在右。 */
 const STAGE_RADISH_X = 640;
@@ -69,6 +76,10 @@ export class BossScene extends Phaser.Scene {
   private parryUsedThisPhase = false;
   private attackBusy = false;
   private bossDashing = false;
+  private driftTween: Phaser.Tweens.Tween | null = null;
+  private driftTrail: Phaser.Time.TimerEvent | null = null;
+  private lastMoveKind: BossMoveKind | null = null;
+  private nextDriftAt = 0;
   private attackEpoch = 0;
   private nextAttackAt = 0;
   private nextSpecialAt = 0;
@@ -106,6 +117,10 @@ export class BossScene extends Phaser.Scene {
     this.parryUsedThisPhase = false;
     this.attackBusy = false;
     this.bossDashing = false;
+    this.driftTween = null;
+    this.driftTrail = null;
+    this.lastMoveKind = null;
+    this.nextDriftAt = 0;
     this.attackEpoch = 0;
     this.nextAttackAt = 0;
     this.nextSpecialAt = 0;
@@ -150,6 +165,7 @@ export class BossScene extends Phaser.Scene {
 
     this.buildArena();
     this.player = new Player(this, 220, 560, this.run.hp, this.makePlayerCallbacks());
+    this.player.applyProgression(this.run.meleeOwned === true, this.run.weapon);
     this.meme = new MemeMeter(this.run);
     this.boss = new Boss(this, BOSS_HOVER_X, BOSS_HOVER_Y, this.makeBossHost());
     const introSeen = this.registry.get('bossIntroSeen') === true;
@@ -159,6 +175,7 @@ export class BossScene extends Phaser.Scene {
     this.setupCollisions();
     this.setupHud();
     this.setupTouch();
+    this.touch?.setWeaponButtonVisible(this.player.hasMelee());
     this.setupAmbient();
 
     if (introSeen) {
@@ -189,6 +206,7 @@ export class BossScene extends Phaser.Scene {
       this.tickAlly(time);
       this.cleanupProjectiles(time);
       this.hud.updatePlayer(this.player.getHp(), this.player.getMaxHp());
+      this.hud.updateWeapon(this.player.getWeaponMode(), this.player.hasMelee());
       audio.setTension(this.player.getHp() <= this.player.getMaxHp() * PLAYER.lowHpRatio);
       this.hud.updateMeme(this.meme.getValue(), this.meme.isBurstActive(), this.meme.getStreak());
       this.hud.updateBoss(
@@ -219,6 +237,7 @@ export class BossScene extends Phaser.Scene {
           this.performAttack(time);
         }
       }
+      this.updateBossDrift(time);
     }
   }
 
@@ -229,6 +248,7 @@ export class BossScene extends Phaser.Scene {
   private makePlayerCallbacks(): PlayerCallbacks {
     return {
       fireShot: (x, y, facing) => this.firePlayerShot(x, y, facing),
+      meleeHit: (x, y, facing, damage) => this.performMeleeHit(x, y, facing, damage),
       dashTrail: (x, y) => this.spawnDashDust(x, y),
       jumped: (doubleJump) => {
         pixelBurst(this, this.player.x, this.player.y + 30, doubleJump ? COLORS.neon : COLORS.paperDim, doubleJump ? 7 : 4, 0.6);
@@ -245,7 +265,75 @@ export class BossScene extends Phaser.Scene {
         pixelBurst(this, this.player.x, this.player.y, COLORS.neon, 10, 1.2);
         this.cameras.main.flash(90, 75, 227, 200, false);
       },
+      weaponChanged: (mode) => {
+        this.run.weapon = mode;
+        this.hud.updateWeapon(mode, this.player.hasMelee());
+        this.touch?.setWeaponButtonVisible(this.player.hasMelee());
+      },
     };
+  }
+
+  private performMeleeHit(x: number, y: number, facing: 1 | -1, damage: number): void {
+    if (this.finished) {
+      return;
+    }
+    this.clearBossProjectilesNear(x, y, MELEE.clearRadius);
+    if (this.boss.isDead() || this.boss.isAwaitingSecondBar()) {
+      return;
+    }
+    const total = Math.round(damage * this.meme.getDamageMultiplier());
+    const dx = this.boss.x - x;
+    const inFront = facing > 0 ? dx >= -30 : dx <= 30;
+    if (!inFront || Math.abs(dx) > MELEE.reach + 74 || Math.abs(this.boss.y - y) > 130) {
+      return;
+    }
+    const dealt = this.boss.takeDamage(total);
+    if (dealt <= 0) {
+      return;
+    }
+    damagePopup(this, this.boss.x, this.boss.y - 96, `-${dealt}`, COLORS.warning, 30);
+    pixelBurst(this, x + facing * 26, y, COLORS.warning, 8, 0.9);
+    pixelBurst(this, x + facing * 30, y - 6, COLORS.paper, 5, 0.7);
+    this.cameras.main.shake(90, COMBAT.cameraShakeLight);
+    this.stunBossWithBeer();
+    this.physics.world.pause();
+    this.time.delayedCall(COMBAT.hitstopLightMs, () => this.physics.world.resume());
+  }
+
+  private stunBossWithBeer(): void {
+    if (this.parryActive || this.finished || this.boss.isDead() || this.boss.isAwaitingSecondBar()) {
+      return;
+    }
+    this.boss.setStagger(MELEE.stunMs, COLORS.warning);
+    this.nextAttackAt = this.time.now + MELEE.stunMs + 900;
+    this.nextDriftAt = this.time.now + MELEE.stunMs + 350;
+    spawnDizzyStars(this, this.boss.x, this.boss.y - 104, MELEE.stunMs);
+    this.hud.toast(STRINGS.boss.meleeStun, 'neon');
+  }
+
+  private clearBossProjectilesNear(x: number, y: number, radius: number): void {
+    [...this.bossProjectiles.getChildren()].forEach((child) => {
+      const orb = child as Phaser.Physics.Arcade.Image;
+      if (!orb.active) {
+        return;
+      }
+      if (Math.abs(orb.x - x) <= radius && Math.abs(orb.y - y) <= radius) {
+        pixelBurst(this, orb.x, orb.y, COLORS.paperDim, 3, 0.6);
+        orb.destroy();
+      }
+    });
+  }
+
+  private unlockMeleeForPlayer(): boolean {
+    if (this.run.meleeOwned) {
+      return false;
+    }
+    this.run.meleeOwned = true;
+    this.player.unlockMelee();
+    this.run.weapon = this.player.getWeaponMode();
+    this.hud.updateWeapon(this.player.getWeaponMode(), true);
+    this.touch?.setWeaponButtonVisible(true);
+    return true;
   }
 
   private buildArena(): void {
@@ -451,6 +539,7 @@ export class BossScene extends Phaser.Scene {
       freezeBoss: (durationMs) => this.freezeBoss(durationMs),
       screenClear: () => this.doScreenClear(),
       summonAlly: (durationMs) => this.summonAlly(durationMs),
+      unlockMelee: () => this.unlockMeleeForPlayer(),
       toast: (text, tone) => this.hud.toast(text, tone),
     };
   }
@@ -916,6 +1005,7 @@ export class BossScene extends Phaser.Scene {
     this.retryMicPending = false;
     this.nextAttackAt = this.time.now + (retryLine ? 2400 : 900);
     this.nextSpecialAt = this.time.now + BOSS.firstSpecialDelayMs;
+    this.nextDriftAt = this.time.now + 1600;
     if (retryLine) {
       this.time.delayedCall(220, () => {
         if (!this.finished) {
@@ -1008,9 +1098,11 @@ export class BossScene extends Phaser.Scene {
         this.attackEpoch += 1;
         this.attackBusy = false;
         this.bossDashing = false;
+        this.stopBossDrift();
         this.boss.setVelocity(0, 0);
         this.boss.setPosition(BOSS_HOVER_X, BOSS_HOVER_Y);
         this.nextAttackAt = this.time.now + 1100;
+        this.nextDriftAt = this.time.now + 1500;
       },
       onFakeVictory: () => undefined,
       onDefeated: () => this.handleBossDefeated(),
@@ -1078,10 +1170,12 @@ export class BossScene extends Phaser.Scene {
     this.attackEpoch += 1;
     this.attackBusy = false;
     this.bossDashing = false;
+    this.stopBossDrift();
     this.boss.setVelocity(0, 0);
     this.boss.setPosition(BOSS_HOVER_X, BOSS_HOVER_Y);
     this.boss.setStagger(durationMs);
     this.hud.toast(STRINGS.boss.staggerLine, 'neon');
+    this.nextDriftAt = this.time.now + durationMs + 600;
     return true;
   }
 
@@ -1106,7 +1200,9 @@ export class BossScene extends Phaser.Scene {
       return;
     }
     const phase = this.boss.getPhaseConfig();
+    this.stopBossDrift();
     this.nextAttackAt = time + phase.attackIntervalMs;
+    this.nextDriftAt = time + Math.max(300, phase.attackIntervalMs - 1150);
     const pool = phase.attackPool.filter((attack) => attack !== this.lastAttack);
     const options = pool.length > 0 ? pool : phase.attackPool;
     const attack = options[Math.floor(Math.random() * options.length)] ?? 'aimed_shots';
@@ -1127,6 +1223,370 @@ export class BossScene extends Phaser.Scene {
       default:
         break;
     }
+  }
+
+  private updateBossDrift(time: number): void {
+    if (!this.fightStarted || this.introActive || this.transitioning) {
+      return;
+    }
+    if (
+      this.boss.isDead() ||
+      this.parryActive ||
+      this.boss.isStaggered(time) ||
+      this.attackBusy ||
+      this.bossDashing
+    ) {
+      return;
+    }
+    if (this.driftTween?.isPlaying()) {
+      return;
+    }
+    this.driftTween = null;
+    if (time < this.nextDriftAt) {
+      return;
+    }
+    this.startBossManeuver();
+  }
+
+  /** 待机机动：每次换一种走法，避免重复同一个动作。 */
+  private startBossManeuver(): void {
+    const playerClose = Math.abs(this.player.x - this.boss.x) < BOSS_MOVE_PLAYER_GAP + 30;
+    let pool: BossMoveKind[] = ['strafe', 'swoop', 'rise', 'orbit', 'feint', 'reposition'];
+    if (this.lastMoveKind) {
+      pool = pool.filter((kind) => kind !== this.lastMoveKind);
+    }
+    if (playerClose) {
+      pool = pool.filter((kind) => kind === 'rise' || kind === 'reposition' || kind === 'orbit');
+    }
+    if (this.boss.y < BOSS_MOVE_BOUNDS.minY + 30) {
+      pool = pool.filter((kind) => kind !== 'rise');
+    }
+    const kind = Phaser.Utils.Array.GetRandom(pool.length > 0 ? pool : (['reposition'] as BossMoveKind[]));
+    this.lastMoveKind = kind;
+    switch (kind) {
+      case 'strafe':
+        this.maneuverStrafe();
+        break;
+      case 'swoop':
+        this.maneuverSwoop();
+        break;
+      case 'rise':
+        this.maneuverRise();
+        break;
+      case 'orbit':
+        this.maneuverOrbit();
+        break;
+      case 'feint':
+        this.maneuverFeint();
+        break;
+      default:
+        this.maneuverReposition();
+        break;
+    }
+  }
+
+  private pickDriftPoint(): { x: number; y: number } {
+    const { minX, maxX, minY, maxY } = BOSS_MOVE_BOUNDS;
+    let x: number = minX;
+    let y: number = minY;
+    for (let i = 0; i < 10; i += 1) {
+      x = Phaser.Math.Between(minX, maxX);
+      y = Phaser.Math.Between(minY, maxY);
+      const awayFromBoss = Phaser.Math.Distance.Between(this.boss.x, this.boss.y, x, y) > 120;
+      const awayFromPlayer =
+        Math.abs(x - this.player.x) > BOSS_MOVE_PLAYER_GAP || y < this.player.y - 170;
+      if (awayFromBoss && awayFromPlayer) {
+        break;
+      }
+    }
+    return { x, y };
+  }
+
+  private curveClearsPlayer(curve: Phaser.Curves.QuadraticBezier | Phaser.Curves.Spline): boolean {
+    for (let step = 1; step <= 6; step += 1) {
+      const point = curve.getPoint(step / 7);
+      if (Phaser.Math.Distance.Between(point.x, point.y, this.player.x, this.player.y) < BOSS_MOVE_PLAYER_GAP) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  private driftAlongCurve(
+    curve: Phaser.Curves.QuadraticBezier | Phaser.Curves.Spline,
+    durationMs: number,
+    options: { trail?: boolean; pauseMin?: number; pauseMax?: number } = {},
+  ): void {
+    const { trail = false, pauseMin = 550, pauseMax = 1250 } = options;
+    if (trail) {
+      this.startDriftTrail(95);
+    }
+    const progress = { t: 0 };
+    let tween: Phaser.Tweens.Tween;
+    tween = this.tweens.add({
+      targets: progress,
+      t: 1,
+      duration: durationMs,
+      ease: 'Sine.easeInOut',
+      onUpdate: () => {
+        const point = curve.getPoint(progress.t);
+        this.boss.setPosition(
+          Phaser.Math.Clamp(point.x, BOSS_MOVE_BOUNDS.minX, BOSS_MOVE_BOUNDS.maxX),
+          Phaser.Math.Clamp(point.y, BOSS_MOVE_BOUNDS.minY, BOSS_MOVE_BOUNDS.maxY),
+        );
+      },
+      onComplete: () => {
+        this.stopDriftTrail();
+        if (this.driftTween === tween) {
+          this.driftTween = null;
+        }
+        this.nextDriftAt = this.time.now + Phaser.Math.Between(pauseMin, pauseMax);
+      },
+    });
+    this.driftTween = tween;
+  }
+
+  private maneuverStrafe(): void {
+    const target = this.pickDriftPoint();
+    const arcY = Phaser.Math.Clamp(
+      Math.min(this.boss.y, target.y) - Phaser.Math.Between(30, 70),
+      BOSS_MOVE_BOUNDS.minY,
+      BOSS_MOVE_BOUNDS.maxY,
+    );
+    const curve = new Phaser.Curves.QuadraticBezier(
+      new Phaser.Math.Vector2(this.boss.x, this.boss.y),
+      new Phaser.Math.Vector2((this.boss.x + target.x) / 2, arcY),
+      new Phaser.Math.Vector2(target.x, target.y),
+    );
+    if (!this.curveClearsPlayer(curve)) {
+      this.maneuverRise();
+      return;
+    }
+    this.driftAlongCurve(curve, Phaser.Math.Between(820, 1180));
+  }
+
+  private maneuverSwoop(): void {
+    const dir = this.player.x >= this.boss.x ? 1 : -1;
+    let targetX = Phaser.Math.Clamp(
+      this.boss.x + dir * Phaser.Math.Between(160, 250),
+      BOSS_MOVE_BOUNDS.minX,
+      BOSS_MOVE_BOUNDS.maxX,
+    );
+    if (Math.abs(targetX - this.boss.x) < 90) {
+      targetX = Phaser.Math.Clamp(
+        this.boss.x - dir * Phaser.Math.Between(160, 250),
+        BOSS_MOVE_BOUNDS.minX,
+        BOSS_MOVE_BOUNDS.maxX,
+      );
+    }
+    if (Math.abs(targetX - this.boss.x) < 70) {
+      this.maneuverRise();
+      return;
+    }
+    const targetY = Phaser.Math.Between(BOSS_MOVE_BOUNDS.maxY - 24, BOSS_MOVE_BOUNDS.maxY);
+    const curve = new Phaser.Curves.QuadraticBezier(
+      new Phaser.Math.Vector2(this.boss.x, this.boss.y),
+      new Phaser.Math.Vector2((this.boss.x + targetX) / 2 - dir * 60, BOSS_MOVE_BOUNDS.minY + 4),
+      new Phaser.Math.Vector2(targetX, targetY),
+    );
+    if (!this.curveClearsPlayer(curve)) {
+      this.maneuverRise();
+      return;
+    }
+    this.spawnAfterimage();
+    this.driftAlongCurve(curve, Phaser.Math.Between(980, 1320), { trail: true });
+  }
+
+  private maneuverRise(): void {
+    const targetX = Phaser.Math.Clamp(
+      this.boss.x + Phaser.Math.Between(-150, 150),
+      BOSS_MOVE_BOUNDS.minX,
+      BOSS_MOVE_BOUNDS.maxX,
+    );
+    const targetY = Phaser.Math.Between(BOSS_MOVE_BOUNDS.minY, BOSS_MOVE_BOUNDS.minY + 28);
+    const curve = new Phaser.Curves.QuadraticBezier(
+      new Phaser.Math.Vector2(this.boss.x, this.boss.y),
+      new Phaser.Math.Vector2((this.boss.x + targetX) / 2, (this.boss.y + targetY) / 2 - 24),
+      new Phaser.Math.Vector2(targetX, targetY),
+    );
+    if (!this.curveClearsPlayer(curve)) {
+      this.nextDriftAt = this.time.now + 400;
+      return;
+    }
+    this.driftAlongCurve(curve, Phaser.Math.Between(900, 1200), { pauseMin: 380, pauseMax: 720 });
+  }
+
+  private maneuverOrbit(): void {
+    const centerX = Phaser.Math.Clamp(
+      this.player.x,
+      BOSS_MOVE_BOUNDS.minX + 40,
+      BOSS_MOVE_BOUNDS.maxX - 40,
+    );
+    const centerY = Phaser.Math.Clamp(
+      this.player.y - 150,
+      BOSS_MOVE_BOUNDS.minY + 30,
+      BOSS_MOVE_BOUNDS.maxY - 30,
+    );
+    const startAngle = Math.atan2(this.boss.y - centerY, this.boss.x - centerX);
+    const radius = Phaser.Math.Clamp(
+      Phaser.Math.Distance.Between(this.boss.x, this.boss.y, centerX, centerY),
+      150,
+      245,
+    );
+    const sweep = Phaser.Math.DegToRad(Phaser.Math.Between(75, 125)) * (Math.random() < 0.5 ? -1 : 1);
+    const points: Phaser.Math.Vector2[] = [new Phaser.Math.Vector2(this.boss.x, this.boss.y)];
+    for (let step = 1; step <= 3; step += 1) {
+      const angle = startAngle + sweep * (step / 3);
+      const x = centerX + Math.cos(angle) * radius;
+      const y = centerY + Math.sin(angle) * radius * 0.6;
+      if (
+        x < BOSS_MOVE_BOUNDS.minX ||
+        x > BOSS_MOVE_BOUNDS.maxX ||
+        y < BOSS_MOVE_BOUNDS.minY ||
+        y > BOSS_MOVE_BOUNDS.maxY
+      ) {
+        this.maneuverStrafe();
+        return;
+      }
+      points.push(new Phaser.Math.Vector2(x, y));
+    }
+    const curve = new Phaser.Curves.Spline(points);
+    if (!this.curveClearsPlayer(curve)) {
+      this.maneuverStrafe();
+      return;
+    }
+    this.driftAlongCurve(curve, Phaser.Math.Between(1050, 1400), { trail: true, pauseMin: 700, pauseMax: 1200 });
+  }
+
+  private maneuverFeint(): void {
+    const dir = this.player.x >= this.boss.x ? 1 : -1;
+    const jabX = Phaser.Math.Clamp(
+      this.player.x + dir * 180,
+      BOSS_MOVE_BOUNDS.minX,
+      BOSS_MOVE_BOUNDS.maxX,
+    );
+    if (Math.abs(jabX - this.boss.x) < 90) {
+      this.maneuverReposition();
+      return;
+    }
+    const jabY = Phaser.Math.Clamp(
+      this.boss.y + Phaser.Math.Between(-26, 40),
+      BOSS_MOVE_BOUNDS.minY,
+      BOSS_MOVE_BOUNDS.maxY,
+    );
+    const backTo = this.pickDriftPoint();
+    const start = new Phaser.Math.Vector2(this.boss.x, this.boss.y);
+    const jab = new Phaser.Math.Vector2(jabX, jabY);
+    const back = new Phaser.Math.Vector2(backTo.x, backTo.y);
+    const approachCurve = new Phaser.Curves.QuadraticBezier(
+      start,
+      new Phaser.Math.Vector2((start.x + jab.x) / 2, this.boss.y - 90),
+      jab,
+    );
+    const retreatCurve = new Phaser.Curves.QuadraticBezier(
+      jab,
+      new Phaser.Math.Vector2((jab.x + back.x) / 2, this.boss.y - 40),
+      back,
+    );
+    this.startDriftTrail(75);
+    const approach = { t: 0 };
+    let tween: Phaser.Tweens.Tween;
+    tween = this.tweens.add({
+      targets: approach,
+      t: 1,
+      duration: 220,
+      ease: 'Cubic.easeIn',
+      onUpdate: () => {
+        const point = approachCurve.getPoint(approach.t);
+        this.boss.setPosition(point.x, point.y);
+      },
+      onComplete: () => {
+        if (this.driftTween !== tween) {
+          return;
+        }
+        this.spawnAfterimage();
+        const retreat = { t: 0 };
+        let second: Phaser.Tweens.Tween;
+        second = this.tweens.add({
+          targets: retreat,
+          t: 1,
+          duration: 460,
+          ease: 'Cubic.easeOut',
+          onUpdate: () => {
+            const point = retreatCurve.getPoint(retreat.t);
+            this.boss.setPosition(point.x, point.y);
+          },
+          onComplete: () => {
+            this.stopDriftTrail();
+            if (this.driftTween === second) {
+              this.driftTween = null;
+            }
+            this.nextDriftAt = this.time.now + Phaser.Math.Between(700, 1300);
+            this.spawnAfterimage();
+          },
+        });
+        this.driftTween = second;
+      },
+    });
+    this.driftTween = tween;
+  }
+
+  private maneuverReposition(): void {
+    const towardCenter = this.boss.x > (BOSS_MOVE_BOUNDS.minX + BOSS_MOVE_BOUNDS.maxX) / 2 ? -1 : 1;
+    const targetX = Phaser.Math.Clamp(
+      this.boss.x + towardCenter * Phaser.Math.Between(170, 260),
+      BOSS_MOVE_BOUNDS.minX,
+      BOSS_MOVE_BOUNDS.maxX,
+    );
+    if (Math.abs(targetX - this.boss.x) < 90) {
+      this.maneuverStrafe();
+      return;
+    }
+    const targetY = Phaser.Math.Clamp(
+      this.boss.y + Phaser.Math.Between(-36, 36),
+      BOSS_MOVE_BOUNDS.minY,
+      BOSS_MOVE_BOUNDS.maxY,
+    );
+    const curve = new Phaser.Curves.QuadraticBezier(
+      new Phaser.Math.Vector2(this.boss.x, this.boss.y),
+      new Phaser.Math.Vector2((this.boss.x + targetX) / 2, Math.max(BOSS_MOVE_BOUNDS.minY, Math.min(this.boss.y, targetY) - 70)),
+      new Phaser.Math.Vector2(targetX, targetY),
+    );
+    if (!this.curveClearsPlayer(curve)) {
+      this.maneuverRise();
+      return;
+    }
+    this.spawnAfterimage();
+    this.driftAlongCurve(curve, Phaser.Math.Between(330, 470), { trail: true, pauseMin: 550, pauseMax: 1000 });
+  }
+
+  private startDriftTrail(intervalMs: number): void {
+    this.stopDriftTrail();
+    this.driftTrail = this.time.addEvent({
+      delay: intervalMs,
+      loop: true,
+      callback: () => {
+        if (!this.boss.active || this.boss.isDead()) {
+          return;
+        }
+        this.spawnAfterimage();
+      },
+    });
+  }
+
+  private stopDriftTrail(): void {
+    if (this.driftTrail) {
+      this.driftTrail.remove(false);
+      this.driftTrail = null;
+    }
+  }
+
+  private stopBossDrift(): void {
+    if (this.driftTween) {
+      this.driftTween.stop();
+      this.driftTween = null;
+    }
+    this.stopDriftTrail();
   }
 
   private pickTaunt(): string {
@@ -1309,6 +1769,7 @@ export class BossScene extends Phaser.Scene {
       this.boss.setVelocity(0, 0);
       this.boss.setPosition(BOSS_HOVER_X, BOSS_HOVER_Y);
       this.boss.clearTint();
+      this.nextDriftAt = this.time.now + 900;
     }
   }
 
@@ -1352,6 +1813,7 @@ export class BossScene extends Phaser.Scene {
     this.attackEpoch += 1;
     this.attackBusy = false;
     this.bossDashing = false;
+    this.stopBossDrift();
     this.clearBossProjectiles();
     this.boss.setVelocity(0, 0);
     this.boss.setPosition(BOSS_HOVER_X, BOSS_HOVER_Y);
@@ -2198,6 +2660,7 @@ export class BossScene extends Phaser.Scene {
     this.attackEpoch += 1;
     this.attackBusy = false;
     this.bossDashing = false;
+    this.stopBossDrift();
     this.boss.setVelocity(0, 0);
     this.boss.setPosition(BOSS_HOVER_X, BOSS_HOVER_Y);
     this.clearBossProjectiles();
@@ -2205,6 +2668,7 @@ export class BossScene extends Phaser.Scene {
     this.boss.setInvulnerable(BOSS.phaseBannerMs + 300);
     this.nextAttackAt = this.time.now + 1700;
     this.nextSpecialAt = this.time.now + 1900;
+    this.nextDriftAt = this.time.now + 2100;
     if (this.parryActive) {
       this.pendingPhase = phase;
       return;
@@ -2262,6 +2726,7 @@ export class BossScene extends Phaser.Scene {
     this.attackEpoch += 1;
     this.attackBusy = false;
     this.bossDashing = false;
+    this.stopBossDrift();
     this.player.setControlEnabled(false);
     this.touch?.setEnabled(false);
     this.clearBossProjectiles();

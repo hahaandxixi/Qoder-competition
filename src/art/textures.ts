@@ -845,6 +845,109 @@ function drawIslandMid(ctx: Ctx, w: number, h: number): void {
   ctx.fillRect(336, 276, 34, 8);
 }
 
+function drawSchoolSky(ctx: Ctx, w: number, h: number): void {
+  const gradient = ctx.createLinearGradient(0, 0, 0, h);
+  gradient.addColorStop(0, '#9fa8a0');
+  gradient.addColorStop(0.4, '#cdc6ad');
+  gradient.addColorStop(0.72, '#a9a58d');
+  gradient.addColorStop(1, '#5d6252');
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, w, h);
+
+  // 早读时分的教学楼剪影
+  ctx.fillStyle = 'rgba(48,54,46,0.5)';
+  ctx.fillRect(170, 176, 940, 292);
+  ctx.fillStyle = 'rgba(35,41,35,0.72)';
+  ctx.fillRect(170, 176, 940, 18);
+  ctx.fillRect(170, 260, 940, 6);
+  for (let floor = 0; floor < 3; floor += 1) {
+    for (let col = 0; col < 14; col += 1) {
+      const lit = (floor + col) % 4 === 0;
+      ctx.fillStyle = lit ? 'rgba(232,178,58,0.45)' : 'rgba(23,19,16,0.42)';
+      ctx.fillRect(204 + col * 64, 208 + floor * 84, 34, 42);
+    }
+  }
+  ctx.fillStyle = 'rgba(233,223,200,0.42)';
+  ctx.fillRect(382, 146, 512, 34);
+  ctx.fillStyle = 'rgba(23,19,16,0.7)';
+  ctx.font = '700 24px "Microsoft YaHei", sans-serif';
+  ctx.fillText('MJ 校园 · 操场', 474, 171);
+
+  // 操场围栏与看台
+  ctx.fillStyle = 'rgba(23,19,16,0.36)';
+  for (let x = 0; x < w; x += 24) {
+    ctx.fillRect(x, 468, 3, 92);
+  }
+  ctx.fillRect(0, 478, w, 4);
+  ctx.fillRect(0, 516, w, 3);
+  ctx.fillStyle = 'rgba(75,227,200,0.12)';
+  ctx.fillRect(0, 412, w, 48);
+
+  // 跑道
+  ctx.fillStyle = '#765544';
+  ctx.fillRect(0, 560, w, 160);
+  ctx.fillStyle = 'rgba(168,58,34,0.75)';
+  ctx.fillRect(0, 566, w, 70);
+  ctx.fillStyle = 'rgba(233,223,200,0.22)';
+  ctx.fillRect(0, 566, w, 3);
+  ctx.fillRect(0, 633, w, 3);
+  ctx.strokeStyle = 'rgba(233,223,200,0.18)';
+  ctx.lineWidth = 2;
+  for (let x = 40; x < w; x += 180) {
+    ctx.beginPath();
+    ctx.moveTo(x, 568);
+    ctx.lineTo(x - 34, 634);
+    ctx.stroke();
+  }
+
+  // 主席台
+  ctx.fillStyle = 'rgba(23,19,16,0.7)';
+  ctx.fillRect(940, 494, 302, 72);
+  ctx.fillStyle = 'rgba(168,58,34,0.8)';
+  ctx.fillRect(940, 494, 302, 10);
+  ctx.fillStyle = 'rgba(233,223,200,0.5)';
+  ctx.fillRect(980, 512, 210, 5);
+  ctx.fillRect(1010, 526, 156, 4);
+
+  // 球架与树
+  ctx.strokeStyle = 'rgba(23,19,16,0.62)';
+  ctx.lineWidth = 8;
+  ctx.beginPath();
+  ctx.moveTo(92, 560);
+  ctx.lineTo(92, 408);
+  ctx.lineTo(160, 408);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(233,223,200,0.42)';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(150, 420, 54, 34);
+  ctx.fillStyle = 'rgba(45,63,45,0.55)';
+  ctx.beginPath();
+  ctx.arc(270, 432, 54, 0, Math.PI * 2);
+  ctx.arc(330, 458, 42, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 纸感颗粒
+  for (let i = 0; i < 1500; i += 1) {
+    ctx.fillStyle = 'rgba(233,223,200,0.055)';
+    ctx.fillRect(Math.random() * w, Math.random() * h, 1, 1);
+  }
+}
+
+function drawShoe(ctx: Ctx): void {
+  ctx.fillStyle = '#171310';
+  ctx.fillRect(2, 3, 18, 6);
+  ctx.fillRect(12, 1, 8, 5);
+  ctx.fillStyle = '#e9dfc8';
+  ctx.fillRect(4, 4, 14, 4);
+  ctx.fillStyle = '#a83a22';
+  ctx.fillRect(3, 8, 17, 3);
+  ctx.fillStyle = '#e8b23a';
+  ctx.fillRect(10, 4, 2, 2);
+  ctx.fillRect(14, 4, 2, 2);
+  ctx.fillStyle = 'rgba(233,223,200,0.5)';
+  ctx.fillRect(18, 2, 2, 2);
+}
+
 function drawDrone(ctx: Ctx): void {
   const dark = '#171310';
   const metal = '#4d554c';
@@ -1083,6 +1186,201 @@ function drawWastelandBoss(ctx: Ctx): void {
   ctx.fillRect(31 * 4, 8 * 4, 2 * 4, 1 * 4);
 }
 
+function drawPrefect(ctx: Ctx): void {
+  const dark = '#1b1714';
+  const navy = '#2f3a4a';
+  const navyLight = '#4d5d70';
+  const shirt = '#e9dfc8';
+  const rust = '#a83a22';
+  const warning = '#e8b23a';
+  const paper = '#f7f1e4';
+
+  // 鞋与腿
+  u(ctx, 4, 17, 4, 3, dark);
+  u(ctx, 10, 17, 4, 3, dark);
+  u(ctx, 5, 13, 3, 4, navy);
+  u(ctx, 10, 13, 3, 4, navy);
+  u(ctx, 5, 13, 1, 4, navyLight);
+
+  // 校服
+  u(ctx, 4, 7, 10, 7, dark);
+  u(ctx, 5, 8, 8, 6, shirt);
+  u(ctx, 8, 8, 2, 5, navy);
+  u(ctx, 8, 8, 1, 2, rust);
+
+  // 手臂与红袖章
+  u(ctx, 2, 8, 3, 5, shirt);
+  u(ctx, 13, 8, 3, 5, shirt);
+  u(ctx, 13, 9, 3, 3, rust);
+  u(ctx, 13, 10, 3, 1, warning);
+
+  // 头
+  u(ctx, 4, 2, 10, 6, dark);
+  u(ctx, 5, 3, 8, 5, paper);
+  u(ctx, 5, 2, 8, 2, navy);
+  u(ctx, 6, 5, 2, 1, dark);
+  u(ctx, 10, 5, 2, 1, dark);
+  u(ctx, 7, 7, 4, 1, dark);
+}
+
+function drawSpeaker(ctx: Ctx): void {
+  const dark = '#171310';
+  const metal = '#5d584e';
+  const metalLight = '#8d8779';
+  const rust = '#a83a22';
+  const warning = '#e8b23a';
+  const paper = '#e9dfc8';
+
+  // 三脚架
+  u(ctx, 3, 14, 2, 4, dark);
+  u(ctx, 9, 14, 2, 4, dark);
+  u(ctx, 15, 14, 2, 4, dark);
+  u(ctx, 8, 10, 4, 6, metal);
+
+  // 喇叭箱
+  u(ctx, 3, 4, 12, 8, dark);
+  u(ctx, 4, 5, 10, 6, metal);
+  u(ctx, 5, 6, 3, 4, metalLight);
+  u(ctx, 10, 7, 2, 2, warning);
+
+  // 大喇叭
+  u(ctx, 14, 3, 3, 9, dark);
+  u(ctx, 15, 4, 5, 7, rust);
+  u(ctx, 17, 5, 3, 5, dark);
+  u(ctx, 18, 6, 2, 3, warning);
+  u(ctx, 5, 2, 8, 1, paper);
+  u(ctx, 4, 1, 1, 1, warning);
+  u(ctx, 13, 1, 1, 1, warning);
+}
+
+function drawSchoolBoss(ctx: Ctx): void {
+  const dark = '#14110f';
+  const ink = '#2a2723';
+  const navy = '#2f3a4a';
+  const navyLight = '#576980';
+  const shirt = '#e9dfc8';
+  const shirtShade = '#cdbfa2';
+  const rust = '#a83a22';
+  const rustDark = '#6e2516';
+  const warning = '#e8b23a';
+  const neon = '#4be3c8';
+  const skin = '#d7b48a';
+  const skinShade = '#b08a63';
+
+  // 地面阴影
+  ctx.fillStyle = 'rgba(0,0,0,0.4)';
+  ctx.beginPath();
+  ctx.ellipse(22.5 * 4, 51 * 4, 18 * 4, 3 * 4, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 皮鞋与西裤
+  u(ctx, 15, 38, 7, 9, navy, 4);
+  u(ctx, 24, 38, 7, 9, navy, 4);
+  u(ctx, 15, 38, 2, 9, navyLight, 4);
+  u(ctx, 24, 38, 2, 9, navyLight, 4);
+  u(ctx, 13, 46, 10, 4, dark, 4);
+  u(ctx, 23, 46, 11, 4, dark, 4);
+  u(ctx, 14, 46, 7, 1, shirtShade, 4);
+  u(ctx, 24, 46, 8, 1, shirtShade, 4);
+
+  // 白衬衫、领带、腰带
+  u(ctx, 14, 21, 18, 19, dark, 4);
+  u(ctx, 15, 22, 16, 17, shirt, 4);
+  u(ctx, 15, 22, 2, 17, shirtShade, 4);
+  u(ctx, 29, 23, 2, 15, shirtShade, 4);
+  u(ctx, 16, 36, 13, 2, dark, 4);
+  u(ctx, 21, 22, 3, 8, rust, 4);
+  u(ctx, 22, 23, 1, 6, rustDark, 4);
+  u(ctx, 16, 32, 12, 1, navy, 4);
+
+  // 左臂与红袖章
+  u(ctx, 10, 24, 5, 10, shirt, 4);
+  u(ctx, 10, 24, 1, 10, shirtShade, 4);
+  u(ctx, 9, 33, 6, 4, skin, 4);
+  u(ctx, 11, 27, 4, 3, rust, 4);
+  u(ctx, 11, 28, 4, 1, warning, 4);
+
+  // 右臂、点名册与红笔
+  u(ctx, 31, 24, 5, 10, shirt, 4);
+  u(ctx, 35, 24, 1, 10, shirtShade, 4);
+  u(ctx, 32, 33, 6, 4, skin, 4);
+  u(ctx, 30, 35, 10, 9, dark, 4);
+  u(ctx, 31, 36, 8, 7, shirt, 4);
+  u(ctx, 32, 37, 6, 1, rust, 4);
+  u(ctx, 32, 39, 5, 1, ink, 4);
+  u(ctx, 32, 41, 6, 1, ink, 4);
+  u(ctx, 34, 31, 2, 7, rust, 4);
+  u(ctx, 35, 30, 1, 2, warning, 4);
+
+  // 宽肩与领口
+  u(ctx, 12, 20, 22, 4, dark, 4);
+  u(ctx, 13, 21, 20, 2, shirt, 4);
+  u(ctx, 20, 21, 5, 2, skinShade, 4);
+
+  // 头、鬓角与严厉表情
+  u(ctx, 10, 4, 25, 20, dark, 4);
+  u(ctx, 11, 5, 23, 18, skin, 4);
+  u(ctx, 11, 5, 23, 2, skinShade, 4);
+  u(ctx, 10, 6, 3, 10, ink, 4);
+  u(ctx, 33, 6, 3, 10, ink, 4);
+  u(ctx, 12, 4, 21, 3, ink, 4);
+  u(ctx, 13, 10, 7, 2, ink, 4);
+  u(ctx, 26, 10, 7, 2, ink, 4);
+  u(ctx, 14, 12, 5, 4, '#f7f1e4', 4);
+  u(ctx, 27, 12, 5, 4, '#f7f1e4', 4);
+  u(ctx, 16, 13, 2, 3, dark, 4);
+  u(ctx, 29, 13, 2, 3, dark, 4);
+  u(ctx, 16, 13, 1, 1, neon, 4);
+  u(ctx, 29, 13, 1, 1, neon, 4);
+  u(ctx, 14, 12, 5, 1, dark, 4);
+  u(ctx, 27, 12, 5, 1, dark, 4);
+  u(ctx, 12, 11, 2, 3, ink, 4);
+  u(ctx, 33, 11, 2, 3, ink, 4);
+  u(ctx, 19, 18, 8, 1, ink, 4);
+  u(ctx, 21, 19, 4, 1, rustDark, 4);
+
+  // 眼镜与反光
+  u(ctx, 13, 9, 9, 1, ink, 4);
+  u(ctx, 25, 9, 9, 1, ink, 4);
+  u(ctx, 21, 9, 4, 1, ink, 4);
+  u(ctx, 14, 10, 7, 5, 'rgba(75,227,200,0.18)', 4);
+  u(ctx, 26, 10, 7, 5, 'rgba(75,227,200,0.18)', 4);
+
+  // 哨子与挂绳
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(21 * 4, 23 * 4);
+  ctx.lineTo(18 * 4, 29 * 4);
+  ctx.lineTo(20 * 4, 33 * 4);
+  ctx.stroke();
+  u(ctx, 18, 31, 6, 4, dark, 4);
+  u(ctx, 19, 32, 4, 2, warning, 4);
+  u(ctx, 22, 32, 1, 1, dark, 4);
+
+  // 胸前工牌
+  u(ctx, 26, 25, 5, 4, dark, 4);
+  u(ctx, 27, 26, 3, 2, shirt, 4);
+  u(ctx, 27, 26, 3, 1, rust, 4);
+
+  // 背后露出一角的点名册
+  u(ctx, 3, 26, 8, 12, dark, 4);
+  u(ctx, 4, 27, 6, 10, shirt, 4);
+  u(ctx, 5, 29, 4, 1, rust, 4);
+  u(ctx, 5, 32, 4, 1, ink, 4);
+  u(ctx, 5, 34, 3, 1, ink, 4);
+}
+
+function drawSchoolBossGlitch(ctx: Ctx): void {
+  const colors = ['#e8b23a', '#a83a22', '#e9dfc8', '#4be3c8'];
+  for (let i = 0; i < 11; i += 1) {
+    ctx.fillStyle = colors[i % colors.length] ?? '#e8b23a';
+    ctx.globalAlpha = 0.24;
+    ctx.fillRect(30 + Math.random() * 100, 20 + Math.random() * 160, 8 + Math.random() * 80, 2);
+  }
+  ctx.globalAlpha = 1;
+}
+
 function drawWastelandBossGlitch(ctx: Ctx): void {
   const colors = ['#e8b23a', '#a83a22', '#e9dfc8', '#4be3c8'];
   for (let i = 0; i < 11; i += 1) {
@@ -1124,12 +1422,17 @@ export function createAllTextures(scene: Phaser.Scene): void {
   makeTexture(scene, TEX.stageBg, 1280, 720, (ctx, w, h) => drawStageBg(ctx, w, h));
   makeTexture(scene, TEX.islandSky, 1280, 720, (ctx, w, h) => drawIslandSky(ctx, w, h));
   makeTexture(scene, TEX.islandMid, 1600, 420, (ctx, w, h) => drawIslandMid(ctx, w, h));
+  makeTexture(scene, TEX.schoolSky, 1280, 720, (ctx, w, h) => drawSchoolSky(ctx, w, h));
   makeTexture(scene, TEX.drone, 48, 32, (ctx) => drawDrone(ctx));
   makeTexture(scene, TEX.missile, 48, 18, (ctx) => drawMissile(ctx));
   makeTexture(scene, TEX.gear, 24, 24, (ctx) => drawGear(ctx));
   makeTexture(scene, TEX.crab, 54, 36, (ctx) => drawCrab(ctx));
   makeTexture(scene, TEX.wastelandBoss, 45 * 4, 54 * 4, (ctx) => drawWastelandBoss(ctx));
   makeTexture(scene, TEX.wastelandBossGlitch, 45 * 4, 54 * 4, (ctx) => drawWastelandBossGlitch(ctx));
+  makeTexture(scene, TEX.schoolBoss, 45 * 4, 54 * 4, (ctx) => drawSchoolBoss(ctx));
+  makeTexture(scene, TEX.schoolBossGlitch, 45 * 4, 54 * 4, (ctx) => drawSchoolBossGlitch(ctx));
+  makeTexture(scene, TEX.prefect, 18 * S, 20 * S, (ctx) => drawPrefect(ctx));
+  makeTexture(scene, TEX.speaker, 20 * S, 18 * S, (ctx) => drawSpeaker(ctx));
 
   makeTexture(scene, TEX.bullet, 18, 6, (ctx) => {
     ctx.fillStyle = '#171310';
@@ -1147,8 +1450,7 @@ export function createAllTextures(scene: Phaser.Scene): void {
     ctx.fillRect(2, 2, 8, 2);
   });
 
-  makeTexture(scene, TEX.orb, 20, 20, (ctx) => {
-    ctx.fillStyle = 'rgba(168,58,34,0.5)';
+  makeTexture(scene, TEX.orb, 20, 20, (ctx) => {    ctx.fillStyle = 'rgba(168,58,34,0.5)';
     ctx.fillRect(2, 1, 16, 18);
     ctx.fillStyle = '#171310';
     ctx.fillRect(3, 3, 14, 14);
@@ -1159,6 +1461,8 @@ export function createAllTextures(scene: Phaser.Scene): void {
     ctx.fillStyle = '#4be3c8';
     ctx.fillRect(1, 8, 2, 4);
   });
+
+  makeTexture(scene, TEX.shoe, 22, 12, (ctx) => drawShoe(ctx));
 
   makeTexture(scene, TEX.scrap, 12, 12, (ctx) => {
     ctx.fillStyle = '#171310';

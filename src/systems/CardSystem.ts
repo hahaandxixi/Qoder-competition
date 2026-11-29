@@ -14,6 +14,8 @@ export interface CardHost {
   freezeBoss: (durationMs: number) => boolean;
   screenClear: () => number;
   summonAlly: (durationMs: number) => boolean;
+  /** 解锁近战扎啤；已拥有时返回 false，卡牌保留在签收袋。 */
+  unlockMelee: () => boolean;
   toast: (text: string, tone?: 'paper' | 'rust' | 'neon') => void;
 }
 
@@ -69,6 +71,10 @@ export class CardSystem {
       this.host.toast(STRINGS.toasts.noBoss, 'rust');
       return false;
     }
+    if (card.effect === 'unlock_melee' && !this.host.unlockMelee()) {
+      this.host.toast(STRINGS.toasts.meleeOwned, 'rust');
+      return false;
+    }
 
     this.run.cards.splice(index, 1);
     this.apply(card);
@@ -105,6 +111,8 @@ export class CardSystem {
         if (this.host.summonAlly(card.durationMs)) {
           this.addActive(card.name, card.durationMs);
         }
+        break;
+      case 'unlock_melee':
         break;
       case 'screen_clear': {
         const cleared = this.host.screenClear();

@@ -5,7 +5,7 @@ import { COLORS, CSS, FONTS, TEX } from '../config/theme';
 import { STRINGS, getCard } from '../data';
 import type { BestRecord, ResultPayload, RunState } from '../types/game';
 import { audio } from '../systems/AudioSystem';
-import { beginAct2, resetRunState } from '../systems/RunState';
+import { beginAct2, beginAct3, resetRunState } from '../systems/RunState';
 import { SaveSystem, formatDuration } from '../systems/SaveSystem';
 
 interface ResultSceneData {
@@ -38,6 +38,7 @@ export class ResultScene extends Phaser.Scene {
     cleared: false,
     act1Cleared: false,
     act2Cleared: false,
+    act3Cleared: false,
     bestTimeMs: 0,
     bestCorrect: 0,
     runs: 0,
@@ -82,10 +83,11 @@ export class ResultScene extends Phaser.Scene {
     this.finalEnding =
       !this.forceStats &&
       this.payload.victory &&
-      this.payload.act === 2 &&
+      this.payload.act === 3 &&
       this.payload.temporary !== true &&
       this.best.act1Cleared &&
-      this.best.act2Cleared;
+      this.best.act2Cleared &&
+      this.best.act3Cleared;
 
     this.cameras.main.fadeIn(240, 23, 19, 16);
     this.buildBackground();
@@ -105,7 +107,11 @@ export class ResultScene extends Phaser.Scene {
 
   private buildBackground(): void {
     this.add
-      .image(GAME_WIDTH / 2, GAME_HEIGHT / 2, this.payload.act === 2 ? TEX.islandSky : TEX.stageBg)
+      .image(
+        GAME_WIDTH / 2,
+        GAME_HEIGHT / 2,
+        this.payload.act === 3 ? TEX.schoolSky : this.payload.act === 2 ? TEX.islandSky : TEX.stageBg,
+      )
       .setDisplaySize(GAME_WIDTH, GAME_HEIGHT);
     const shade = this.add.graphics();
     shade.fillStyle(COLORS.coal, this.payload.victory ? 0.32 : 0.62);
@@ -158,31 +164,42 @@ export class ResultScene extends Phaser.Scene {
   private buildContent(): void {
     const victory = this.payload.victory;
     const act2 = this.payload.act === 2;
+    const act3 = this.payload.act === 3;
     const eyebrowText = victory
-      ? act2
-        ? this.payload.temporary
-          ? STRINGS.result.act2TempEyebrow
-          : STRINGS.result.act2VictoryEyebrow
-        : STRINGS.result.victoryEyebrow
+      ? act3
+        ? STRINGS.result.act3VictoryEyebrow
+        : act2
+          ? this.payload.temporary
+            ? STRINGS.result.act2TempEyebrow
+            : STRINGS.result.act2VictoryEyebrow
+          : STRINGS.result.victoryEyebrow
       : STRINGS.result.failEyebrow;
     const titleText = victory
-      ? act2
-        ? this.payload.temporary
-          ? STRINGS.result.act2TempTitle
-          : STRINGS.result.act2VictoryTitle
-        : STRINGS.result.victoryTitle
-      : act2
-        ? STRINGS.result.act2FailTitle
-        : STRINGS.result.failTitle;
+      ? act3
+        ? STRINGS.result.act3VictoryTitle
+        : act2
+          ? this.payload.temporary
+            ? STRINGS.result.act2TempTitle
+            : STRINGS.result.act2VictoryTitle
+          : STRINGS.result.victoryTitle
+      : act3
+        ? STRINGS.result.act3FailTitle
+        : act2
+          ? STRINGS.result.act2FailTitle
+          : STRINGS.result.failTitle;
     const subtitleText = victory
-      ? act2
-        ? this.payload.temporary
-          ? STRINGS.result.act2TempSub
-          : STRINGS.result.act2VictorySub
-        : STRINGS.result.victorySub
-      : act2
-        ? STRINGS.result.act2FailSub
-        : STRINGS.result.failSub;
+      ? act3
+        ? STRINGS.result.act3VictorySub
+        : act2
+          ? this.payload.temporary
+            ? STRINGS.result.act2TempSub
+            : STRINGS.result.act2VictorySub
+          : STRINGS.result.victorySub
+      : act3
+        ? STRINGS.result.act3FailSub
+        : act2
+          ? STRINGS.result.act2FailSub
+          : STRINGS.result.failSub;
     const headerBand = this.add.graphics();
     headerBand.setDepth(2);
     headerBand.fillStyle(COLORS.coal, 0.78);
@@ -244,7 +261,7 @@ export class ResultScene extends Phaser.Scene {
       reason.setDepth(3);
     }
 
-    if (victory && !act2) {
+    if (victory && !act2 && !act3) {
       const half = halfReceipt(this, 1038, 106, {
         width: 210,
         height: 78,
@@ -342,8 +359,19 @@ export class ResultScene extends Phaser.Scene {
       newBest.setDepth(4);
     }
 
-    const showNext = victory && !act2;
-    const retryLabel = act2 && victory ? STRINGS.result.retryAct2 : STRINGS.result.retry;
+    const showNext = victory && !act3;
+    const retryLabel = victory
+      ? act3
+        ? STRINGS.result.retryAct3
+        : act2
+          ? STRINGS.result.retryAct2
+          : STRINGS.result.retry
+      : act3
+        ? STRINGS.result.retryAct3
+        : act2
+          ? STRINGS.result.retryAct2
+          : STRINGS.result.retry;
+    const nextLabel = act2 ? STRINGS.result.act2Next : STRINGS.result.act1Next;
     const retry = paperButton(
       this,
       showNext ? 280 : 400,
@@ -368,7 +396,7 @@ export class ResultScene extends Phaser.Scene {
         610,
         250,
         58,
-        STRINGS.result.act1Next,
+        nextLabel,
         () => this.nextAct(),
         {
           fill: COLORS.rust,
@@ -657,7 +685,7 @@ export class ResultScene extends Phaser.Scene {
   }
 
   private onPrimary(): void {
-    if (this.payload.victory && this.payload.act === 1) {
+    if (this.payload.victory && this.payload.act < 3) {
       this.nextAct();
       return;
     }
@@ -668,7 +696,7 @@ export class ResultScene extends Phaser.Scene {
     audio.unlock();
     audio.play('select');
     const run = this.registry.get('run') as RunState | undefined;
-    const act = this.payload.act === 2 ? 2 : 1;
+    const act = this.payload.act;
 
     if (act === 1 && !this.payload.victory) {
       this.registry.set('act1RetryBubblePending', true);
@@ -677,6 +705,21 @@ export class ResultScene extends Phaser.Scene {
       this.registry.set('act2TakeLinePending', true);
     } else if (act === 2) {
       this.registry.remove('act2TakeLinePending');
+    }
+
+    if (act === 3) {
+      if (!this.payload.victory && run?.act3Door2Passed === true) {
+        audio.setMusic('boss');
+        this.cameras.main.fadeOut(220, 23, 19, 16);
+        this.time.delayedCall(240, () => this.scene.start('SchoolBoss'));
+        return;
+      }
+      beginAct3(this);
+      this.registry.remove('act3IntroSeen');
+      audio.setMusic('level');
+      this.cameras.main.fadeOut(220, 23, 19, 16);
+      this.time.delayedCall(240, () => this.scene.start('School'));
+      return;
     }
 
     if (act === 2) {
@@ -706,6 +749,15 @@ export class ResultScene extends Phaser.Scene {
   private nextAct(): void {
     audio.unlock();
     audio.play('select');
+    const act = this.payload.act;
+    if (act === 2) {
+      beginAct3(this);
+      this.registry.remove('act3IntroSeen');
+      audio.setMusic('level');
+      this.cameras.main.fadeOut(320, 23, 19, 16);
+      this.time.delayedCall(340, () => this.scene.start('School'));
+      return;
+    }
     beginAct2(this);
     this.registry.remove('act2IntroSeen');
     audio.setMusic('level');

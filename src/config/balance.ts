@@ -95,6 +95,14 @@ export const QUIZ = {
   optionCountParry: 3,
 } as const;
 
+export const MELEE = {
+  damage: 18,
+  cooldownMs: 380,
+  reach: 96,
+  clearRadius: 118,
+  stunMs: 1500,
+} as const;
+
 export const MEME = {
   max: 100,
   bossCorrect: 34,

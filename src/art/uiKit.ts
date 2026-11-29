@@ -621,3 +621,33 @@ export function addFloatingLine(
     onComplete: () => label.destroy(),
   });
 }
+
+/** 扎啤拍晕：Boss 头顶转圈的小星星，结束后自动销毁。 */
+export function spawnDizzyStars(
+  scene: Phaser.Scene,
+  x: number,
+  y: number,
+  durationMs: number,
+): void {
+  const root = scene.add.container(x, y);
+  root.setDepth(121);
+  for (let i = 0; i < 3; i += 1) {
+    const angle = (i / 3) * Math.PI * 2;
+    const star = scene.add.circle(Math.cos(angle) * 30, Math.sin(angle) * 11, 4, COLORS.warning, 0.95);
+    star.setStrokeStyle(1, COLORS.coal, 0.85);
+    root.add(star);
+  }
+  scene.tweens.add({
+    targets: root,
+    angle: 360,
+    duration: Math.max(600, durationMs),
+    ease: 'Linear',
+  });
+  scene.tweens.add({
+    targets: root,
+    alpha: 0,
+    delay: Math.max(0, durationMs - 380),
+    duration: 380,
+    onComplete: () => root.destroy(true),
+  });
+}

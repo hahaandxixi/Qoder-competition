@@ -184,13 +184,13 @@ export class Boss extends Phaser.Physics.Arcade.Sprite {
     this.host.onDefeated();
   }
 
-  setStagger(durationMs: number): void {
+  setStagger(durationMs: number, tint: number = COLORS.neon): void {
     if (this.dead || this.awaitingSecondBar) {
       return;
     }
     this.staggerUntil = this.scene.time.now + durationMs;
     this.setVelocity(0, 0);
-    this.setTint(COLORS.neon);
+    this.setTint(tint);
     this.scene.time.delayedCall(durationMs, () => {
       if (this.active && !this.dead) {
         this.clearTint();

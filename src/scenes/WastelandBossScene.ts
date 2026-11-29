@@ -5,6 +5,7 @@ import {
   COMBAT,
   GAME_HEIGHT,
   GAME_WIDTH,
+  MELEE,
   MEME,
   PLAYER,
   QUIZ,
@@ -20,6 +21,7 @@ import {
   glitchText,
   makeTape,
   pixelBurst,
+  spawnDizzyStars,
   speechBubble,
   stamp,
 } from '../art/uiKit';
@@ -140,6 +142,7 @@ export class WastelandBossScene extends Phaser.Scene {
 
     this.buildArena();
     this.player = new Player(this, 220, 560, this.run.hp, this.makePlayerCallbacks());
+    this.player.applyProgression(this.run.meleeOwned === true, this.run.weapon);
     this.meme = new MemeMeter(this.run);
     this.boss = new Boss(this, BOSS_HOVER_X, BOSS_HOVER_Y, this.makeBossHost(), {
       config: BOSS_HUANG,
@@ -158,6 +161,7 @@ export class WastelandBossScene extends Phaser.Scene {
     this.setupCollisions();
     this.setupHud();
     this.setupTouch();
+    this.touch?.setWeaponButtonVisible(this.player.hasMelee());
     this.setupAmbient();
 
     if (introSeen) {
@@ -183,6 +187,7 @@ export class WastelandBossScene extends Phaser.Scene {
       this.tickAlly(time);
       this.cleanupProjectiles(time);
       this.hud.updatePlayer(this.player.getHp(), this.player.getMaxHp());
+      this.hud.updateWeapon(this.player.getWeaponMode(), this.player.hasMelee());
       this.hud.updateMeme(this.meme.getValue(), this.meme.isBurstActive(), this.meme.getStreak());
       if (!this.fakeVictoryActive && !this.boss.isAwaitingSecondBar() && !this.quizOverlay) {
         this.hud.updateBoss(
@@ -226,6 +231,7 @@ export class WastelandBossScene extends Phaser.Scene {
   private makePlayerCallbacks(): PlayerCallbacks {
     return {
       fireShot: (x, y, facing) => this.firePlayerShot(x, y, facing),
+      meleeHit: (x, y, facing, damage) => this.performMeleeHit(x, y, facing, damage),
       dashTrail: (x, y) => this.spawnDashDust(x, y),
       jumped: (doubleJump) => {
         pixelBurst(this, this.player.x, this.player.y + 30, doubleJump ? COLORS.neon : COLORS.paperDim, doubleJump ? 7 : 4, 0.6);
@@ -242,7 +248,74 @@ export class WastelandBossScene extends Phaser.Scene {
         pixelBurst(this, this.player.x, this.player.y, COLORS.neon, 10, 1.2);
         this.cameras.main.flash(90, 75, 227, 200, false);
       },
+      weaponChanged: (mode) => {
+        this.run.weapon = mode;
+        this.hud.updateWeapon(mode, this.player.hasMelee());
+        this.touch?.setWeaponButtonVisible(this.player.hasMelee());
+      },
     };
+  }
+
+  private performMeleeHit(x: number, y: number, facing: 1 | -1, damage: number): void {
+    if (this.finished) {
+      return;
+    }
+    this.clearBossProjectilesNear(x, y, MELEE.clearRadius);
+    if (this.boss.isDead() || this.boss.isAwaitingSecondBar()) {
+      return;
+    }
+    const total = Math.round(damage * this.meme.getDamageMultiplier());
+    const dx = this.boss.x - x;
+    const inFront = facing > 0 ? dx >= -30 : dx <= 30;
+    if (!inFront || Math.abs(dx) > MELEE.reach + 74 || Math.abs(this.boss.y - y) > 130) {
+      return;
+    }
+    const dealt = this.boss.takeDamage(total);
+    if (dealt <= 0) {
+      return;
+    }
+    damagePopup(this, this.boss.x, this.boss.y - 96, `-${dealt}`, COLORS.warning, 30);
+    pixelBurst(this, x + facing * 26, y, COLORS.warning, 8, 0.9);
+    pixelBurst(this, x + facing * 30, y - 6, COLORS.paper, 5, 0.7);
+    this.cameras.main.shake(90, COMBAT.cameraShakeLight);
+    this.stunBossWithBeer();
+    this.physics.world.pause();
+    this.time.delayedCall(COMBAT.hitstopLightMs, () => this.physics.world.resume());
+  }
+
+  private stunBossWithBeer(): void {
+    if (this.parryActive || this.finished || this.boss.isDead() || this.boss.isAwaitingSecondBar()) {
+      return;
+    }
+    this.boss.setStagger(MELEE.stunMs, COLORS.warning);
+    this.nextAttackAt = this.time.now + MELEE.stunMs + 900;
+    spawnDizzyStars(this, this.boss.x, this.boss.y - 104, MELEE.stunMs);
+    this.hud.toast(STRINGS.boss.meleeStun, 'neon');
+  }
+
+  private clearBossProjectilesNear(x: number, y: number, radius: number): void {
+    [...this.bossProjectiles.getChildren()].forEach((child) => {
+      const orb = child as Phaser.Physics.Arcade.Image;
+      if (!orb.active) {
+        return;
+      }
+      if (Math.abs(orb.x - x) <= radius && Math.abs(orb.y - y) <= radius) {
+        pixelBurst(this, orb.x, orb.y, COLORS.paperDim, 3, 0.6);
+        orb.destroy();
+      }
+    });
+  }
+
+  private unlockMeleeForPlayer(): boolean {
+    if (this.run.meleeOwned) {
+      return false;
+    }
+    this.run.meleeOwned = true;
+    this.player.unlockMelee();
+    this.run.weapon = this.player.getWeaponMode();
+    this.hud.updateWeapon(this.player.getWeaponMode(), true);
+    this.touch?.setWeaponButtonVisible(true);
+    return true;
   }
 
   private buildArena(): void {
@@ -548,6 +621,7 @@ export class WastelandBossScene extends Phaser.Scene {
       freezeBoss: (durationMs) => this.freezeBoss(durationMs),
       screenClear: () => this.doScreenClear(),
       summonAlly: (durationMs) => this.summonAlly(durationMs),
+      unlockMelee: () => this.unlockMeleeForPlayer(),
       toast: (text, tone) => this.hud.toast(text, tone),
     };
   }

@@ -78,5 +78,45 @@
     "quote": "屏幕安静了。",
     "stamp": "全场静音",
     "color": "#e8b23a"
+  },
+  {
+    "id": "card_beer",
+    "name": "扎啤",
+    "effect": "unlock_melee",
+    "durationMs": 0,
+    "desc": "小浣熊拎起一扎啤酒。\n按 Q 切换，J 抡圆了拍。\n拍中 Boss 眩晕 1.5 秒。",
+    "quote": "先拎扎啤，再谈理想。",
+    "stamp": "一扎就晕",
+    "color": "#f2b23e"
+  },
+  {
+    "id": "card_bitxin",
+    "name": "倒挂比心",
+    "effect": "freeze_boss",
+    "durationMs": 2400,
+    "desc": "蜘蛛侠倒挂比心，\nBoss 看呆 2.4 秒。",
+    "quote": "这颗心，你收好。",
+    "stamp": "看呆了",
+    "color": "#ff6b9a"
+  },
+  {
+    "id": "card_latiao",
+    "name": "辣条赔罪",
+    "effect": "shield",
+    "durationMs": 6000,
+    "desc": "递上一包辣条赔罪，\n6 秒内挡下伤害。",
+    "quote": "辣条一递，恩怨两清。",
+    "stamp": "赔罪成功",
+    "color": "#d94f30"
+  },
+  {
+    "id": "card_cesuo",
+    "name": "厕所遁",
+    "effect": "dash_no_cd",
+    "durationMs": 5000,
+    "desc": "借尿遁开溜，\n冲刺无冷却 5 秒。",
+    "quote": "课间操找不到我。",
+    "stamp": "人已失踪",
+    "color": "#8fd3ff"
   }
 ]

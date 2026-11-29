@@ -11,7 +11,11 @@
       "请看大屏，这是我们的新纪录！",
       "掌声先给数据，人可以晚点到。",
       "跑分只是参考，但你不能不看。",
-      "红毯已经铺好，你走不掉了。"
+      "红毯已经铺好，你走不掉了。",
+      "灭建国是谁？站起来！",
+      "跑操踩我鞋的，别让我逮到。",
+      "浩志强、钢卫国、美爱民，都给我趴好！",
+      "递辣条赔罪？先过我这关。"
     ],
     "phases": [
       {
@@ -106,6 +110,58 @@
         "label": "这是好事呀",
         "special": "canopy_rain",
         "reflectDamage": 200
+      }
+    ]
+  },
+  {
+    "id": "boss_yan",
+    "name": "严老师",
+    "title": "MJ 校园 · 值周主任",
+    "hp": 1140,
+    "intro": "早八点名。没到的，名字先记下。",
+    "defeatLine": "名字……先记在请假条上。下周跑操别迟到。",
+    "taunts": [
+      "早八点名，一个都别跑！",
+      "跑操队形散了？全班加练！",
+      "鞋带系好，别让我看见第二只鞋！",
+      "眼保健操，闭眼！谁睁眼谁留堂！",
+      "拖堂五分钟，问题不大。",
+      "厕所不是法外之地！",
+      "名字记下了，周一国旗下见。"
+    ],
+    "phases": [
+      {
+        "phase": 1,
+        "fromHpPct": 1,
+        "attackIntervalMs": 1650,
+        "parryQuestionId": "parry_mj_runline",
+        "attackPool": ["run_formation", "shoe_missile", "aimed_shots"],
+        "staggerMs": 2800,
+        "label": "跑操进行曲",
+        "special": "whistle_rollcall",
+        "reflectDamage": 120
+      },
+      {
+        "phase": 2,
+        "fromHpPct": 0.64,
+        "attackIntervalMs": 1320,
+        "parryQuestionId": "parry_mj_eyes",
+        "attackPool": ["exercise_wave", "shoe_missile", "run_formation"],
+        "staggerMs": 3000,
+        "label": "眼保健操",
+        "special": "eye_check",
+        "reflectDamage": 160
+      },
+      {
+        "phase": 3,
+        "fromHpPct": 0.28,
+        "attackIntervalMs": 1080,
+        "parryQuestionId": "parry_mj_detention",
+        "attackPool": ["detention_laser", "run_formation", "shoe_missile", "aimed_shots"],
+        "staggerMs": 3200,
+        "label": "全校通报",
+        "special": "detention_zone",
+        "reflectDamage": 190
       }
     ]
   }
