@@ -15,7 +15,7 @@
 - 灭霸与荒哥的关键招式均接入弹反、硬伤、硬直和掉卡流程；原三连冲刺四拍音效保留为灭霸专属记忆
 - 两幕加入“已签收，请退后”盖章陷阱与“快递原路退回”返件陷阱，补给、站位和冲刺时机都参与风险判断
 - 支持桌面键盘与手机横屏触控；手机可直接点选答案和梗卡
-- 公开试玩站当前为 `c684a88` 两幕版：<https://raccoon-rocket-ajj0fzwid68.qoder.zone>；第三幕、发布前优化、手机弹反热区与荒哥假胜利加固已合并 `main`，最终三幕构建待重新发布
+- 公开试玩站已发布三幕完整版：<https://raccoon-rocket-ajj0fzwid68.qoder.zone>（当前线上 `assets/index-CnRZyKyX.js`，与本地 `main` 构建 SHA256 一致）
 - 功能细节、实测记录和未验证项见 [开发进度](docs/开发进度.md)
 
 ### 本地运行
@@ -36,7 +36,7 @@ npm run preview  # 预览 dist/
 npm run test:act1-floor -- http://127.0.0.1:5201/
 ```
 
-第一幕公开试玩：<https://raccoon-rocket-ajj0fzwid68.qoder.zone>
+公开试玩：<https://raccoon-rocket-ajj0fzwid68.qoder.zone>
 
 ## 从首页怎么玩到三个 Boss
 
