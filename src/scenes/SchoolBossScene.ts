@@ -35,7 +35,9 @@ import { MemeMeter } from '../systems/MemeMeter';
 import { QuizSystem } from '../systems/QuizSystem';
 import { elapsedMs, getRunState } from '../systems/RunState';
 import { audio } from '../systems/AudioSystem';
-import { voice } from '../systems/VoiceSystem';
+import { voice, type VoicePresenter } from '../systems/VoiceSystem';
+import type { VoiceClipName } from '../systems/voiceClips';
+import { createVoicePresenter } from '../ui/VoiceSubtitle';
 
 const BOSS_HOME_X = 960;
 const BOSS_HOME_Y = 512;
@@ -103,6 +105,9 @@ export class SchoolBossScene extends Phaser.Scene {
   private pendingReason = '早八点名未通过';
   private cardsChangedHandler: (() => void) | null = null;
   private specialOverlay: Phaser.GameObjects.Container | null = null;
+  private voicePresenter: VoicePresenter | null = null;
+  private parentCallOne = false;
+  private parentCallTwo = false;
   private readonly runners: RunnerHazard[] = [];
   private readonly waves: WaveHazard[] = [];
   private readonly beams: BeamHazard[] = [];
@@ -133,6 +138,9 @@ export class SchoolBossScene extends Phaser.Scene {
     this.quizOverlay = null;
     this.cardsChangedHandler = null;
     this.specialOverlay = null;
+    this.voicePresenter = null;
+    this.parentCallOne = false;
+    this.parentCallTwo = false;
     this.runners.length = 0;
     this.waves.length = 0;
     this.beams.length = 0;
@@ -151,6 +159,8 @@ export class SchoolBossScene extends Phaser.Scene {
     voice.stopAll();
     voice.resetOneShots();
     voice.preloadAll();
+    this.voicePresenter = createVoicePresenter(this);
+    voice.setPresenter(this.voicePresenter);
 
     this.buildArena();
     this.player = new Player(this, 220, 560, this.run.hp, this.makePlayerCallbacks());
@@ -247,6 +257,7 @@ export class SchoolBossScene extends Phaser.Scene {
         this.cameras.main.shake(120, 0.007);
         this.cameras.main.flash(70, 120, 30, 22, false);
         damagePopup(this, this.player.x, this.player.y - 62, `-${amount}`, COLORS.rust, 30);
+        this.checkParentCall(hp);
       },
       died: () => this.handleDeath(),
       shieldBroke: () => {
@@ -613,11 +624,12 @@ export class SchoolBossScene extends Phaser.Scene {
     this.nextSpecialAt = this.time.now + 3800;
     this.nextMoveAt = this.time.now + 500;
     this.hud.toast(STRINGS.act3.bossFirstHint, 'neon');
+    this.speakYan('teacherIntro', BOSS_YAN.intro, COLORS.warning, 'yan-intro', true);
     this.time.delayedCall(650, () => {
       if (this.finished || this.parryActive) {
         return;
       }
-      const warning = addHotTag(this, 842, 330, '首招预警 · 严老师会先换位', COLORS.warning, -0.02);
+      const warning = addHotTag(this, 842, 330, '首招预警 · 酒妖老师会先换位', COLORS.warning, -0.02);
       warning.setDepth(97);
       this.tweens.add({
         targets: warning,
@@ -920,7 +932,7 @@ export class SchoolBossScene extends Phaser.Scene {
 
   private attackRunFormation(epoch: number, phase: BossPhase): void {
     this.boss.setTint(COLORS.warning);
-    this.showBossLine('跑操方阵，全体都有！', COLORS.warning);
+    this.showBossLine('跑操方阵，全体都有！', COLORS.warning, 'teacherFormation');
     audio.play('shoot');
     const targetX = this.player.x < GAME_WIDTH / 2 ? BOSS_BOUNDS.maxX - 40 : BOSS_BOUNDS.minX + 40;
     this.moveBossTo(targetX, 452, 340, 32);
@@ -997,7 +1009,7 @@ export class SchoolBossScene extends Phaser.Scene {
 
   private attackShoeMissile(epoch: number, phase: BossPhase): void {
     this.boss.setTint(COLORS.warning);
-    this.showBossLine('鞋带松了？老师帮你检查。', COLORS.warning);
+    this.showBossLine('鞋带松了？老师帮你检查。', COLORS.warning, 'teacherShoe');
     const targetX = Phaser.Math.Clamp(this.player.x, 210, GAME_WIDTH - 210);
     this.moveBossTo(targetX, 386, 320, 58);
     this.time.delayedCall(360, () => {
@@ -1287,8 +1299,46 @@ export class SchoolBossScene extends Phaser.Scene {
     return taunts[Math.floor(Math.random() * taunts.length)] ?? '早八点名，一个都别跑！';
   }
 
-  private showBossLine(text: string, color: number): void {
+  private speakYan(
+    clip: VoiceClipName,
+    text: string,
+    color: number,
+    dedupeKey?: string,
+    subtitle = false,
+  ): void {
+    voice.speak({
+      clip,
+      speaker: BOSS_YAN.name,
+      text,
+      ownerId: 'yan-boss',
+      x: this.boss.x,
+      y: this.boss.y - 120,
+      color,
+      priority: 2,
+      dedupeKey,
+      subtitle,
+    });
+  }
+
+  private showBossLine(text: string, color: number, voiceClip?: VoiceClipName): void {
     addFloatingLine(this, this.boss.x, this.boss.y - 132, text, color, 18, 1100);
+    if (voiceClip) {
+      this.speakYan(voiceClip, text, color, `yan-attack-${voiceClip}`);
+    }
+  }
+
+  private checkParentCall(hp: number): void {
+    if (this.finished || this.boss.isDead() || hp <= 0) {
+      return;
+    }
+    const ratio = hp / this.player.getMaxHp();
+    if (ratio <= 0.6 && !this.parentCallOne) {
+      this.parentCallOne = true;
+      this.showBossLine('把你家长叫来！', COLORS.rust, 'parentCall');
+    } else if (ratio <= 0.3 && !this.parentCallTwo) {
+      this.parentCallTwo = true;
+      this.showBossLine('明天让你爸来学校一趟！', COLORS.rust, 'parentVisit');
+    }
   }
 
   private startParry(): void {
@@ -1362,6 +1412,7 @@ export class SchoolBossScene extends Phaser.Scene {
       sub.setOrigin(0.5);
       root.add([text, sub]);
       audio.play('stampThud');
+      this.speakYan('teacherRollcall', '吹哨！全体都有，跑起来！', COLORS.warning);
     } else if (special === 'eye_check') {
       const top = this.add.graphics();
       top.fillStyle(COLORS.coal, 0.92);
@@ -1383,6 +1434,7 @@ export class SchoolBossScene extends Phaser.Scene {
       sub.setOrigin(0.5);
       root.add([top, bottom, text, sub]);
       audio.play('paper');
+      this.speakYan('teacherEyes', '闭眼，检查有没有人偷看。', COLORS.neon);
     } else {
       const border = this.add.graphics();
       border.lineStyle(8, COLORS.rust, 0.72);
@@ -1406,6 +1458,7 @@ export class SchoolBossScene extends Phaser.Scene {
       sub.setOrigin(0.5);
       root.add([border, clock, text, sub]);
       audio.play('stagger');
+      this.speakYan('teacherDetention', '再讲两分钟。谁都不许走。', COLORS.rust);
     }
     root.setAlpha(0);
     this.tweens.add({ targets: root, alpha: 1, duration: 180, ease: 'Sine.easeOut' });
@@ -1463,6 +1516,17 @@ export class SchoolBossScene extends Phaser.Scene {
             this.cameras.main.shake(160, 0.01);
           }
           this.hud.toast(STRINGS.quiz.parryFail, 'rust');
+          voice.speak({
+            clip: 'parentQuiz',
+            speaker: BOSS_YAN.name,
+            text: '答不出来？把你家长叫来！',
+            ownerId: 'yan-boss',
+            x: this.boss.x,
+            y: this.boss.y - 120,
+            color: COLORS.rust,
+            priority: 1,
+            dedupeKey: 'yan-parent-quiz',
+          });
           if (!this.player.isDead()) {
             this.pendingReason = '早八点名未通过';
           }
@@ -1648,6 +1712,7 @@ export class SchoolBossScene extends Phaser.Scene {
     bubble.setDepth(170);
     bubble.setAlpha(0);
     this.tweens.add({ targets: bubble, alpha: 1, duration: 180, ease: 'Sine.easeOut' });
+    this.speakYan('teacherClear', BOSS_YAN.defeatLine, COLORS.warning);
     this.tweens.add({
       targets: this.boss,
       angle: 80,
@@ -1767,6 +1832,7 @@ export class SchoolBossScene extends Phaser.Scene {
 
   private cleanupScene(): void {
     voice.stopAll();
+    voice.setPresenter(null);
     if (this.cardsChangedHandler) {
       this.events.off('cards-changed', this.cardsChangedHandler);
       this.cardsChangedHandler = null;

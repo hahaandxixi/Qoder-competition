@@ -24,6 +24,8 @@ import { MemeMeter } from '../systems/MemeMeter';
 import { QuizSystem } from '../systems/QuizSystem';
 import { elapsedMs, getRunState } from '../systems/RunState';
 import { audio } from '../systems/AudioSystem';
+import { voice, type VoicePresenter } from '../systems/VoiceSystem';
+import { createVoicePresenter } from '../ui/VoiceSubtitle';
 
 const SCHOOL_WIDTH = 4300;
 const GROUND_Y = 636;
@@ -111,6 +113,7 @@ export class SchoolScene extends Phaser.Scene {
   private lastRunDust = 0;
   private cardsChangedHandler: (() => void) | null = null;
   private eKey: Phaser.Input.Keyboard.Key | null = null;
+  private voicePresenter: VoicePresenter | null = null;
   private readonly formations: RunFormation[] = [];
 
   constructor() {
@@ -143,6 +146,7 @@ export class SchoolScene extends Phaser.Scene {
     this.formations.length = 0;
     this.cardsChangedHandler = null;
     this.lastRunDust = 0;
+    this.voicePresenter = null;
 
     this.run = getRunState(this);
     this.run.act = 3;
@@ -163,6 +167,11 @@ export class SchoolScene extends Phaser.Scene {
     this.cameras.main.fadeIn(260, 23, 19, 16);
     audio.resetSceneMix();
     audio.setMusic('level');
+    voice.stopAll();
+    voice.resetOneShots();
+    voice.preloadAll();
+    this.voicePresenter = createVoicePresenter(this);
+    voice.setPresenter(this.voicePresenter);
 
     this.buildBackground();
     this.buildGeometry();
@@ -773,6 +782,7 @@ export class SchoolScene extends Phaser.Scene {
     return {
       getPlayer: () => this.player,
       fireProjectile: (x, y) => this.spawnEnemyProjectile(x, y),
+      taunt: (kind, name, x, y) => this.speakEnemyTaunt(kind, name, x, y),
       onDefeated: (enemy) => {
         this.run.stats.enemiesDefeated += 1;
         this.meme.addSmall(MEME.enemyKill);
@@ -783,6 +793,21 @@ export class SchoolScene extends Phaser.Scene {
       },
       burstAt: (x, y, color, count) => pixelBurst(this, x, y, color, count),
     };
+  }
+
+  private speakEnemyTaunt(kind: SchoolEnemy['kind'], name: string, x: number, y: number): boolean {
+    const prefect = kind === 'prefect';
+    return voice.speak({
+      clip: prefect ? 'prefectStop' : 'speakerGather',
+      speaker: name,
+      text: prefect ? STRINGS.act3.prefectTaunt : STRINGS.act3.speakerTaunt,
+      ownerId: `school-taunt-${kind}`,
+      x,
+      y,
+      color: prefect ? COLORS.warning : COLORS.neon,
+      priority: 0,
+      dedupeKey: `school-taunt-${kind}`,
+    });
   }
 
   private projectileFrom(
@@ -937,6 +962,17 @@ export class SchoolScene extends Phaser.Scene {
     const tape = makeTape(this, 0, -68, 160, 18, COLORS.warning);
     tape.setRotation(-0.03);
     root.add([g, title, line, sub, tape]);
+    voice.speak({
+      clip: 'raccoonSchool',
+      speaker: '阿浣',
+      text: '我只是来送快递的，怎么又被点名了？',
+      ownerId: 'raccoon-school',
+      x: this.player.x,
+      y: this.player.y - 90,
+      priority: 1,
+      dedupeKey: 'raccoon-school-intro',
+      subtitle: false,
+    });
     this.tweens.add({
       targets: root,
       alpha: 0,
@@ -1568,6 +1604,8 @@ export class SchoolScene extends Phaser.Scene {
   }
 
   private cleanupScene(): void {
+    voice.stopAll();
+    voice.setPresenter(null);
     if (this.cardsChangedHandler) {
       this.events.off('cards-changed', this.cardsChangedHandler);
       this.cardsChangedHandler = null;

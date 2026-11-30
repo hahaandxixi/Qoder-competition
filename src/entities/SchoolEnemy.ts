@@ -9,6 +9,7 @@ export interface SchoolEnemyHost {
   fireProjectile: (x: number, y: number) => void;
   onDefeated: (enemy: SchoolEnemy) => void;
   burstAt: (x: number, y: number, color: number, count: number) => void;
+  taunt: (kind: SchoolEnemyKind, name: string, x: number, y: number) => boolean;
 }
 
 type PrefectState = 'patrol' | 'windup' | 'charge' | 'cooldown';
@@ -36,6 +37,7 @@ export class SchoolEnemy extends Phaser.Physics.Arcade.Sprite {
   private readonly hpBar: Phaser.GameObjects.Graphics;
   private readonly label: Phaser.GameObjects.Text;
   private hpBarVisible = false;
+  private hasTaunted = false;
 
   constructor(
     scene: Phaser.Scene,
@@ -120,6 +122,7 @@ export class SchoolEnemy extends Phaser.Physics.Arcade.Sprite {
         this.setFlipX(dx > 0);
         this.setTint(COLORS.warning);
         this.host.burstAt(this.x, this.y - 26, COLORS.warning, 2);
+        this.tauntOnce();
         return;
       }
       if (time >= this.nextPatrolFlipAt || Math.abs(this.x - this.homeX) > 190) {
@@ -172,6 +175,7 @@ export class SchoolEnemy extends Phaser.Physics.Arcade.Sprite {
       return;
     }
     this.nextAttackAt = time + 1700;
+    this.tauntOnce();
     const shots = 3;
     for (let i = 0; i < shots; i += 1) {
       this.scene.time.delayedCall(i * 150, () => {
@@ -190,6 +194,15 @@ export class SchoolEnemy extends Phaser.Physics.Arcade.Sprite {
           }
         });
       });
+    }
+  }
+
+  private tauntOnce(): void {
+    if (this.hasTaunted) {
+      return;
+    }
+    if (this.host.taunt(this.kind, this.displayName, this.x, this.y - 34)) {
+      this.hasTaunted = true;
     }
   }
 
